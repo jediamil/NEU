@@ -3,7 +3,7 @@
         "name": "NEUHealth",
         "slug": "neu-health-student",
         "owner": "iamjediamil",
-        "version": "0.3.1",
+        "version": "0.3.2",
         "orientation": "portrait",
         "icon": "./assets/icon.png",
         "userInterfaceStyle": "automatic",
@@ -14,13 +14,13 @@
         },
         "android": {
             "package": "com.iamjediamil.neuhealthstudent",
-            "versionCode": 2,
+            "versionCode": 3,
             "runtimeVersion": { "policy": "appVersion" }
         },
         "ios": {
             "supportsTablet": false,
             "bundleIdentifier": "com.iamjediamil.neuhealthstudent",
-            "buildNumber": "6",
+            "buildNumber": "7",
             "runtimeVersion": { "policy": "appVersion" },
             "infoPlist": {
                 "CFBundleDisplayName": "NEU Health",
