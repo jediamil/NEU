@@ -8,12 +8,32 @@ import {
     cancelVisit,
     createInitialState,
     demoReservations,
+    guideAnswer,
     restoreState,
     updateContact,
 } from '../src/domain.ts';
 import type { Service } from '../src/domain.ts';
 
 const now = new Date('2026-11-24T01:00:00.000Z');
+
+test('the built-in guide answers common app questions and directs health questions to the clinic', () => {
+    assert.match(
+        guideAnswer('How do I book a clinic visit?'),
+        /Reserve appointment/,
+    );
+    assert.match(
+        guideAnswer('Can I cancel my appointment?'),
+        /before its period starts/,
+    );
+    assert.match(
+        guideAnswer('What documents should I bring?'),
+        /Open Records to submit your medical history/,
+    );
+    assert.match(
+        guideAnswer('What medicine should I take?'),
+        /contact the university clinic/i,
+    );
+});
 
 test('campus dates use Philippine time at a UTC date boundary', () => {
     assert.equal(campusDate(new Date('2026-11-24T16:30:00Z')), '2026-11-25');

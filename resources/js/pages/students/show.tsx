@@ -1,10 +1,11 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { AppointmentTable } from '@/components/appointment-table';
 import { ClearanceHistory } from '@/components/clearance-history';
 import { SectionHeading, StatusBadge } from '@/components/clinic-ui';
 import { StudentDialog } from '@/components/student-dialog';
+import { StudentPasswordResetDialog } from '@/components/student-password-reset-dialog';
 import { StudentRecordHeading } from '@/components/student-record-heading';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -12,25 +13,29 @@ import { show as clearanceShow } from '@/routes/clearances';
 import { index } from '@/routes/students';
 import type { Appointment, ClearanceRecord, Student } from '@/types/clinic';
 
-const clearanceRequirements = [
-    ['physical_exam', 'Physical examination'],
-    ['documents_received', 'Medical documents'],
-    ['xray_verified', 'X-ray verification'],
-] as const;
-
 export default function StudentProfile({
     student,
     appointments,
     clearance_history,
     active_school_year,
+    mobile_account_linked,
+    password_reset_available,
 }: {
     student: Student;
     appointments: Appointment[];
     clearance_history: ClearanceRecord[];
     active_school_year: string;
+    mobile_account_linked: boolean;
+    password_reset_available: boolean;
 }) {
     const [editing, setEditing] = useState(false);
     const clearance = student.clearance;
+    const canResetPassword = mobile_account_linked && password_reset_available;
+    const mobileAccountStatus = mobile_account_linked
+        ? password_reset_available
+            ? 'Linked to the student’s mobile sign-in.'
+            : 'Password resets require Neon Auth configuration.'
+        : 'No mobile sign-in is linked to this student.';
     const studentDetails = [
         ['Age', student.age ?? 'Not provided', 'col-span-2'],
         ['Year', student.year_level, 'col-span-2'],
@@ -104,34 +109,6 @@ export default function StudentProfile({
                                 </Link>
                             </Button>
                         </div>
-                        <ul className="grid flex-1 content-center gap-2.5 border-t bg-muted/25 px-4 py-4 sm:px-5">
-                            {clearanceRequirements.map(([key, label]) => {
-                                const complete = clearance?.[key];
-                                const Icon = complete ? CheckCircle2 : Circle;
-
-                                return (
-                                    <li
-                                        key={key}
-                                        className="flex items-center justify-between gap-3"
-                                    >
-                                        <span className="flex items-center gap-2 text-sm">
-                                            <Icon
-                                                aria-hidden="true"
-                                                className={
-                                                    complete
-                                                        ? 'size-4 shrink-0 text-primary'
-                                                        : 'size-4 shrink-0 text-muted-foreground'
-                                                }
-                                            />
-                                            {label}
-                                        </span>
-                                        <span className="text-xs text-muted-foreground">
-                                            {complete ? 'Complete' : 'Pending'}
-                                        </span>
-                                    </li>
-                                );
-                            })}
-                        </ul>
                         {clearance?.notes && (
                             <div className="border-t px-4 py-3 sm:px-5">
                                 <p className="text-xs font-medium text-muted-foreground">
@@ -144,6 +121,26 @@ export default function StudentProfile({
                         )}
                     </section>
                 </div>
+
+                <section
+                    className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5"
+                    aria-labelledby="student-mobile-account"
+                >
+                    <div className="grid gap-1">
+                        <h2
+                            id="student-mobile-account"
+                            className="text-base font-semibold"
+                        >
+                            Mobile account
+                        </h2>
+                        <p className="text-sm text-muted-foreground">
+                            {mobileAccountStatus}
+                        </p>
+                    </div>
+                    {canResetPassword && (
+                        <StudentPasswordResetDialog student={student} />
+                    )}
+                </section>
 
                 <section className="panel min-w-0">
                     <SectionHeading title="Appointment history" />

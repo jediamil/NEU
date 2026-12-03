@@ -3,10 +3,10 @@
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\ClearanceController;
+use App\Http\Controllers\ClearanceSubmissionController;
 use App\Http\Controllers\ClinicScheduleController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RealtimeController;
-use App\Http\Controllers\ScheduledStudentController;
 use App\Http\Controllers\StudentController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,14 +18,16 @@ Route::middleware(['auth', 'verified', 'can:access-portal'])->group(function ():
     Route::get('clearances', [ClearanceController::class, 'index'])->name('clearances.index');
 
     Route::middleware('can:manage-clinic')->group(function (): void {
-        Route::get('scheduled-students', ScheduledStudentController::class)->name('scheduled-students.index');
         Route::get('clearances/{student}', [ClearanceController::class, 'show'])->name('clearances.show');
         Route::get('appointments', [AppointmentController::class, 'index'])->name('appointments.index');
         Route::post('appointments', [AppointmentController::class, 'store'])->name('appointments.store');
         Route::patch('appointments/{appointment}', [AppointmentController::class, 'update'])->name('appointments.update');
         Route::patch('appointments/{appointment}/status', [AppointmentController::class, 'status'])->name('appointments.status');
         Route::resource('students', StudentController::class)->only(['index', 'show', 'store', 'update']);
+        Route::patch('students/{student}/password', [StudentController::class, 'resetPassword'])->middleware('throttle:5,1,student-password-reset')->name('students.password.reset');
         Route::patch('clearances/{student}', [ClearanceController::class, 'update'])->name('clearances.update');
+        Route::patch('clearances/{clearance}/submissions/{submission}', [ClearanceSubmissionController::class, 'update'])->scopeBindings()->name('clearances.submissions.update');
+        Route::get('clearances/{clearance}/submissions/{submission}/image', [ClearanceSubmissionController::class, 'image'])->scopeBindings()->name('clearances.submissions.image');
         Route::get('schedules', [ClinicScheduleController::class, 'index'])->name('schedules.index');
         Route::post('schedules', [ClinicScheduleController::class, 'store'])->name('schedules.store');
         Route::patch('schedules/{schedule}', [ClinicScheduleController::class, 'update'])->name('schedules.update');

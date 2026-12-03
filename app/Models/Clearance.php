@@ -5,9 +5,11 @@ namespace App\Models;
 use Carbon\CarbonImmutable;
 use Database\Factories\ClearanceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\JoinClause;
 
 /**
@@ -30,6 +32,31 @@ class Clearance extends Model
 {
     /** @use HasFactory<ClearanceFactory> */
     use HasFactory;
+
+    public const array REQUIREMENTS = [
+        'medical_history' => 'documents_received',
+        'physical_exam' => 'physical_exam',
+        'xray' => 'xray_verified',
+    ];
+
+    /** @return HasMany<ClearanceSubmission, $this> */
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(ClearanceSubmission::class);
+    }
+
+    /** @return Collection<string, ClearanceSubmission> */
+    public function currentSubmissions(): Collection
+    {
+        $latestIds = $this->submissions()->getQuery()->selectRaw('MAX(id)')->groupBy('component');
+
+        return $this->submissions()->whereIn('id', $latestIds)->with('reviewer:id,name')->get()->keyBy('component');
+    }
+
+    public function requirementStatus(string $component, ?ClearanceSubmission $submission): string
+    {
+        return $submission->status ?? ($this->getAttribute(self::REQUIREMENTS[$component]) ? 'previously_verified' : 'not_submitted');
+    }
 
     /** @return array{all: int, pending: int, cleared: int, incomplete: int} */
     public static function statusCountsForYear(string $schoolYear): array

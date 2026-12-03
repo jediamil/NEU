@@ -12,12 +12,13 @@ beforeEach(function () {
     $this->travelTo(new CarbonImmutable('2026-11-24 07:00:00'));
 });
 
-test('the roster redirects guests and refuses registrar access', function () {
-    $this->get(route('scheduled-students.index'))->assertRedirect(route('login'));
-    $this->actingAs(User::factory()->create(['role' => 'registrar']))->get(route('scheduled-students.index'))->assertForbidden();
+test('the retired roster route is gone and appointments remain clinic only', function () {
+    $this->get(route('appointments.index'))->assertRedirect(route('login'));
+    $this->actingAs(User::factory()->create(['role' => 'registrar']))->get(route('appointments.index'))->assertForbidden();
+    $this->actingAs(User::factory()->create())->get('/scheduled-students')->assertNotFound();
 });
 
-test('the roster filters the date and period including existing appointment times', function (string $period, int $expected) {
+test('the appointments date filter includes existing appointment times', function () {
     $day = ClinicSchedule::factory()->create(['date' => '2026-11-25']);
     $day->generateSlots();
     $morning = $day->slots()->where('period', 'morning')->firstOrFail();
@@ -29,25 +30,25 @@ test('the roster filters the date and period including existing appointment time
     Appointment::factory()->for($morning, 'slot')->create(['status' => 'cancelled']);
     Appointment::factory()->create();
 
-    $this->actingAs(User::factory()->create())->get(route('scheduled-students.index', ['date' => '2026-11-25', 'period' => $period]))
-        ->assertOk()->assertInertia(fn (Assert $page) => $page->component('scheduled-students/index')
-        ->has('appointments.data', $expected)->where('appointments.total', $expected)
-        ->where('filters.date', '2026-11-25')->where('capacity.morning_reserved', 1)->where('capacity.afternoon_reserved', 2));
-})->with(['morning' => ['morning', 1], 'afternoon' => ['afternoon', 2], 'whole day' => ['all', 3]]);
+    $this->actingAs(User::factory()->create())->get(route('appointments.index', ['date' => '2026-11-25', 'status' => 'scheduled']))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->component('appointments/index')
+        ->has('appointments.data', 3)->where('appointments.data.0.legacy_time', true)
+        ->where('filters.date', '2026-11-25'));
+});
 
-test('roster pagination retains its date period search and status filters', function () {
+test('appointment pagination retains its date search and status filters', function () {
     $slot = AppointmentSlot::factory()->afternoon()->create();
     Appointment::factory()->count(13)->for($slot, 'slot')->create(['status' => 'cancelled']);
 
-    $this->actingAs(User::factory()->create())->get(route('scheduled-students.index', [
-        'date' => $slot->starts_at->toDateString(), 'period' => 'afternoon', 'status' => 'cancelled', 'search' => 'NEU-TEST',
-    ]))->assertOk()->assertInertia(fn (Assert $page) => $page->has('appointments.data', 12)->where('appointments.total', 13)
-        ->where('appointments.next_page_url', fn ($url) => str_contains($url, 'period=afternoon') && str_contains($url, 'status=cancelled') && str_contains($url, 'search=NEU-TEST')));
+    $this->actingAs(User::factory()->create())->get(route('appointments.index', [
+        'date' => $slot->starts_at->toDateString(), 'status' => 'cancelled', 'search' => 'NEU-TEST',
+    ]))->assertOk()->assertInertia(fn (Assert $page) => $page->has('appointments.data', 10)->where('appointments.total', 13)
+        ->where('appointments.next_page_url', fn ($url) => str_contains($url, 'date='.$slot->starts_at->toDateString()) && str_contains($url, 'status=cancelled') && str_contains($url, 'search=NEU-TEST')));
 });
 
-test('invalid roster filters return validation errors', function () {
-    $this->actingAs(User::factory()->create())->get(route('scheduled-students.index', ['date' => 'not-a-date', 'period' => 'evening']))
-        ->assertSessionHasErrors(['date', 'period']);
+test('invalid appointment filters return validation errors', function () {
+    $this->actingAs(User::factory()->create())->get(route('appointments.index', ['date' => 'not-a-date', 'status' => 'unknown']))
+        ->assertSessionHasErrors(['date', 'status']);
 });
 
 test('legacy reservations consume period capacity and cancellation releases it', function () {

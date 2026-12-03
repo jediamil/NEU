@@ -28,7 +28,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { index, store, update } from '@/routes/schedules';
-import { index as roster } from '@/routes/scheduled-students';
+import { index as appointments } from '@/routes/appointments';
 import type { ClinicDay } from '@/types/clinic';
 function shiftWeek(date: string, days: number) {
     const value = new Date(date + 'T00:00:00');
@@ -387,9 +387,11 @@ export default function Schedules({
                         <div className="flex gap-2">
                             <Button asChild variant="outline" size="sm">
                                 <Link
-                                    href={roster({ query: { date: day.date } })}
+                                    href={appointments({
+                                        query: { date: day.date },
+                                    })}
                                 >
-                                    View students
+                                    View appointments
                                 </Link>
                             </Button>
                             {!day.is_past && (

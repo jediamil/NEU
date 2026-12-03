@@ -1,0 +1,362 @@
+import * as ImagePicker from 'expo-image-picker';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, View } from 'react-native';
+import {
+    clearanceComponents,
+    clearanceItemLabels,
+    emptyMedicalHistory,
+    examFields,
+    maxXrayBytes,
+} from './clearance';
+import type {
+    Answers,
+    ClearanceComponent,
+    ClearanceItemStatus,
+    MedicalHistory,
+} from './clearance';
+import { Fields } from './clearance-fields';
+import type { Clearance } from './domain';
+import { MedicalHistoryForm } from './medical-history-form';
+import { useStudent } from './student-provider';
+import { Badge, Button, Card, Sheet, T, row, useTheme } from './ui';
+
+const itemTone: Record<
+    ClearanceItemStatus,
+    'green' | 'blue' | 'amber' | 'muted'
+> = {
+    not_submitted: 'muted',
+    submitted: 'blue',
+    returned: 'amber',
+    approved: 'green',
+    previously_verified: 'green',
+};
+
+export function ClearanceItems({
+    record,
+    onOpen,
+}: {
+    record: Clearance;
+    onOpen?: (component: ClearanceComponent) => void;
+}) {
+    const c = useTheme();
+    return (
+        <View style={{ gap: 12 }}>
+            {clearanceComponents.map(({ key, title, legacy }, index) => {
+                const item = record.items?.[key];
+                const status =
+                    item?.status ??
+                    (record[legacy] ? 'previously_verified' : 'not_submitted');
+                const editable =
+                    record.status !== 'cleared' &&
+                    (status === 'not_submitted' || status === 'returned');
+                const viewable =
+                    key !== 'xray' &&
+                    (status === 'submitted' || status === 'approved');
+                const label =
+                    status === 'returned'
+                        ? 'Edit and resubmit'
+                        : editable
+                          ? key === 'xray'
+                              ? 'Upload X-ray'
+                              : 'Fill out form'
+                          : 'View submitted form';
+                return (
+                    <View
+                        key={key}
+                        style={{
+                            gap: 8,
+                            paddingTop: index ? 12 : 0,
+                            borderTopWidth: index ? 1 : 0,
+                            borderColor: c.border,
+                        }}
+                    >
+                        <View
+                            style={[
+                                row,
+                                {
+                                    justifyContent: 'space-between',
+                                    flexWrap: 'wrap',
+                                },
+                            ]}
+                        >
+                            <T weight="600" size={14}>
+                                {title}
+                            </T>
+                            <Badge tone={itemTone[status]}>
+                                {clearanceItemLabels[status]}
+                            </Badge>
+                        </View>
+                        {item?.reason && (
+                            <T size={13} color={c.muted}>
+                                {item.reason}
+                            </T>
+                        )}
+                        {onOpen && (editable || viewable) && (
+                            <Button secondary onPress={() => onOpen(key)}>
+                                {label}
+                            </Button>
+                        )}
+                    </View>
+                );
+            })}
+        </View>
+    );
+}
+
+export function ClearanceForm({
+    record,
+    component,
+    onClose,
+    onSubmitted,
+}: {
+    record: Clearance;
+    component: ClearanceComponent;
+    onClose: () => void;
+    onSubmitted: () => void;
+}) {
+    const c = useTheme();
+    const { readClearance, submitClearance } = useStudent();
+    const [recordAtOpen] = useState(record);
+    const item = recordAtOpen.items?.[component];
+    const id = item?.id ?? null;
+    const readonly =
+        recordAtOpen.status === 'cleared' ||
+        (item != null && item.status !== 'returned');
+    const [history, setHistory] = useState(emptyMedicalHistory);
+    const [exam, setExam] = useState<Answers>({});
+    const [image, setImage] = useState<{ base64: string; uri: string } | null>(
+        null,
+    );
+    const [loading, setLoading] = useState(Boolean(id && component !== 'xray'));
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const mounted = useRef(false);
+    const submitting = useRef(false);
+    const attempt = useRef<{
+        value: MedicalHistory | Answers | string;
+        key: string;
+    } | null>(null);
+
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!id || component === 'xray') return;
+        let active = true;
+        void readClearance(component)
+            .then((submission) => {
+                if (!active) return;
+                if (submission.id !== id || !submission.payload) {
+                    setLoadError(
+                        'This submission has changed. Reopen it from Records to see the latest version.',
+                    );
+                    return;
+                }
+                if (component === 'medical_history')
+                    setHistory(submission.payload as MedicalHistory);
+                else setExam(submission.payload as Answers);
+            })
+            .catch((caught: unknown) => {
+                if (active)
+                    setLoadError(
+                        caught instanceof Error
+                            ? caught.message
+                            : 'The form could not be loaded.',
+                    );
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [id, component, readClearance, loadAttempt]);
+
+    async function pickImage() {
+        setError(null);
+        try {
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images'],
+                base64: true,
+                quality: 1,
+            });
+            if (result.canceled) return;
+            const { base64, uri } = result.assets[0];
+            if (!base64 || base64.length > 4 * Math.ceil(maxXrayBytes / 3)) {
+                setError('Choose a JPEG or PNG image up to 4 MB.');
+                return;
+            }
+            setImage({ base64, uri });
+        } catch {
+            setError('Could not open the image picker. Please try again.');
+        }
+    }
+
+    async function send(historyDraft?: MedicalHistory) {
+        if (readonly || submitting.current) return;
+        const value =
+            component === 'xray'
+                ? image?.base64
+                : component === 'medical_history'
+                  ? historyDraft
+                  : exam;
+        if (value == null) return;
+        if (attempt.current?.value !== value) {
+            attempt.current = {
+                value,
+                key:
+                    Date.now().toString(36) +
+                    '-' +
+                    Math.random().toString(36).slice(2) +
+                    Math.random().toString(36).slice(2),
+            };
+        }
+        submitting.current = true;
+        setSaving(true);
+        setError(null);
+        try {
+            await submitClearance(component, {
+                schoolYear: recordAtOpen.schoolYear,
+                requestKey: attempt.current.key,
+                previousId: id,
+                ...(typeof value === 'string'
+                    ? { image: value }
+                    : { payload: value }),
+            });
+            if (mounted.current) onSubmitted();
+        } catch (caught) {
+            if (mounted.current)
+                setError(
+                    caught instanceof Error
+                        ? caught.message
+                        : 'The submission could not be sent.',
+                );
+        } finally {
+            submitting.current = false;
+            if (mounted.current) setSaving(false);
+        }
+    }
+
+    const title =
+        clearanceComponents.find((entry) => entry.key === component)?.title ??
+        'Medical clearance';
+    const submitLabel =
+        item?.status === 'returned'
+            ? 'Resubmit for review'
+            : 'Submit for review';
+
+    if (component === 'medical_history' && !loading && !loadError)
+        return (
+            <MedicalHistoryForm
+                initialHistory={history}
+                readOnly={readonly}
+                reason={item?.reason}
+                saving={saving}
+                error={error}
+                submitLabel={submitLabel}
+                onClose={onClose}
+                onSubmit={(historyDraft) => void send(historyDraft)}
+            />
+        );
+
+    return (
+        <Sheet title={title} onClose={onClose} disabled={saving}>
+            {loading ? (
+                <ActivityIndicator
+                    color={c.green}
+                    accessibilityLabel="Loading form"
+                />
+            ) : loadError ? (
+                <View style={{ gap: 10 }}>
+                    <View accessibilityRole="alert">
+                        <T color={c.muted}>{loadError}</T>
+                    </View>
+                    <Button
+                        secondary
+                        onPress={() => {
+                            setLoadError(null);
+                            setLoading(true);
+                            setLoadAttempt((count) => count + 1);
+                        }}
+                    >
+                        Retry
+                    </Button>
+                </View>
+            ) : (
+                <View style={{ gap: 12 }}>
+                    {item?.reason && (
+                        <Card>
+                            <T size={13}>{item.reason}</T>
+                        </Card>
+                    )}
+                    {!readonly && component !== 'xray' && (
+                        <T size={12} color={c.muted}>
+                            Fields marked * are required.
+                        </T>
+                    )}
+                    {component === 'physical_exam' && (
+                        <Card>
+                            <Fields
+                                fields={examFields}
+                                values={exam}
+                                onChange={setExam}
+                                disabled={readonly || saving}
+                            />
+                        </Card>
+                    )}
+                    {component === 'xray' && (
+                        <Card style={{ gap: 12 }}>
+                            <T size={13} color={c.muted}>
+                                Choose a clear JPEG or PNG image up to 4 MB.
+                            </T>
+                            {image && (
+                                <Image
+                                    source={{ uri: image.uri }}
+                                    style={{
+                                        height: 215,
+                                        borderRadius: 12,
+                                        backgroundColor: c.input,
+                                    }}
+                                    resizeMode="contain"
+                                    accessibilityLabel="Selected X-ray preview"
+                                />
+                            )}
+                            <Button
+                                secondary
+                                icon="image-outline"
+                                disabled={saving}
+                                onPress={() => void pickImage()}
+                            >
+                                {image
+                                    ? 'Choose a different image'
+                                    : 'Choose image'}
+                            </Button>
+                        </Card>
+                    )}
+                    {error && (
+                        <View accessibilityRole="alert">
+                            <T size={13} color={c.amber}>
+                                {error}
+                            </T>
+                        </View>
+                    )}
+                    {!readonly && (
+                        <Button
+                            onPress={() => void send()}
+                            loading={saving}
+                            disabled={component === 'xray' && !image}
+                        >
+                            {saving ? 'Submitting…' : submitLabel}
+                        </Button>
+                    )}
+                </View>
+            )}
+        </Sheet>
+    );
+}

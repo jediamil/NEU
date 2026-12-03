@@ -1,13 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { pool } from './db.ts';
+import {
+    activeSchoolYear,
+    clearanceComponent,
+    readSubmission,
+    submitClearance,
+} from './clearance.ts';
+import { maxXrayBytes } from '../src/clearance.ts';
 import {
     bookingDates,
     bookingClosesAt,
     PERIODS,
     bookingServices,
-    ACTIVE_SCHOOL_YEAR,
 } from '../src/domain.ts';
 import type { Period } from '../src/domain.ts';
 
@@ -64,7 +71,7 @@ records.use('*', async (c, next) => {
         `INSERT INTO public.clearances(student_id,school_year,status,student_snapshot,created_at,updated_at)
          SELECT id,$2,'pending',NULL,(now() AT TIME ZONE 'Asia/Manila'),(now() AT TIME ZONE 'Asia/Manila')
          FROM public.students WHERE id=$1 ON CONFLICT(student_id,school_year) DO NOTHING`,
-        [id, process.env.CLINIC_ACTIVE_SCHOOL_YEAR ?? ACTIVE_SCHOOL_YEAR],
+        [id, activeSchoolYear()],
     );
     c.set('studentId', id);
     await next();
@@ -96,10 +103,18 @@ records.get('/state', async (c) => {
             [id],
         ),
         pool.query(
-            `SELECT id::text,school_year AS "schoolYear",COALESCE((student_snapshot->>'year_level')::int,(SELECT year_level FROM public.students WHERE id=$1)) AS "yearLevel",
-            status,physical_exam AS "physicalExam",documents_received AS "documentsReceived",xray_verified AS "xrayVerified",
-            reviewed_at::date::text AS "reviewedAt",COALESCE(notes,'') AS notes,exam_data AS exam
-            FROM public.clearances WHERE student_id=$1 ORDER BY school_year DESC`,
+            `SELECT c.id::text,c.school_year AS "schoolYear",COALESCE((c.student_snapshot->>'year_level')::int,(SELECT year_level FROM public.students WHERE id=$1)) AS "yearLevel",
+            c.status,COALESCE(items.value->'physical_exam'->>'status' = 'approved',c.physical_exam) AS "physicalExam",
+            COALESCE(items.value->'medical_history'->>'status' = 'approved',c.documents_received) AS "documentsReceived",
+            COALESCE(items.value->'xray'->>'status' = 'approved',c.xray_verified) AS "xrayVerified",
+            c.reviewed_at::date::text AS "reviewedAt",COALESCE(c.notes,'') AS notes,c.exam_data AS exam,COALESCE(items.value,'{}'::jsonb) AS items
+            FROM public.clearances c LEFT JOIN LATERAL (
+              SELECT jsonb_object_agg(component,jsonb_build_object('id',id::text,'status',status,'reason',review_reason)) AS value
+              FROM (
+                SELECT DISTINCT ON (component) component,id,status,review_reason FROM public.clearance_submissions
+                WHERE clearance_id=c.id ORDER BY component,id DESC
+              ) latest
+            ) items ON TRUE WHERE c.student_id=$1 ORDER BY c.school_year DESC`,
             [id],
         ),
         pool.query(
@@ -192,6 +207,7 @@ records.get('/state', async (c) => {
         connected: true,
         profile,
         theme,
+        activeSchoolYear: activeSchoolYear(),
         visits: visits.rows,
         clearances: medicalRecords,
         announcements: announcements.rows,
@@ -199,6 +215,44 @@ records.get('/state', async (c) => {
         slots,
     });
 });
+
+const clearanceFormLimit = bodyLimit({
+    maxSize: 160 * 1024,
+    onError: (c) =>
+        c.json(
+            {
+                error: 'This form is too large. Shorten your responses and try again.',
+            },
+            413,
+        ),
+});
+const xrayLimit = bodyLimit({
+    maxSize: 4 * Math.ceil(maxXrayBytes / 3) + 1024,
+    onError: (c) =>
+        c.json({ error: 'Choose a JPEG or PNG image up to 4 MB.' }, 413),
+});
+
+records.get('/clearance/:component', async (c) => {
+    const component = clearanceComponent(c.req.param('component'));
+    return c.json(await readSubmission(c.get('studentId'), component));
+});
+records.post(
+    '/clearance/:component',
+    (c, next) =>
+        (clearanceComponent(c.req.param('component')) === 'xray'
+            ? xrayLimit
+            : clearanceFormLimit)(c, next),
+    async (c) => {
+        const component = clearanceComponent(c.req.param('component'));
+        return c.json(
+            await submitClearance(
+                c.get('studentId'),
+                component,
+                await body(c.req.raw),
+            ),
+        );
+    },
+);
 
 records.post('/visits', async (c) => {
     const data = await body(c.req.raw);

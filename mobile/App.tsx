@@ -11,6 +11,8 @@ import {
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { ClearanceComponent } from './src/clearance';
+import { ClearanceForm, ClearanceItems } from './src/clearance-forms';
 import {
     ACTIVE_SCHOOL_YEAR,
     PERIODS,
@@ -21,10 +23,16 @@ import {
     cancelVisit,
     dateLabel,
     bookingClosesAt,
+    guideAnswer,
+    hasBookingOnDate,
+    isBookableSlot,
     periodStarts,
+    recommendBookingSlots,
     updateContact,
 } from './src/domain';
 import type {
+    BookingSlot,
+    BookingSuggestion,
     Clearance,
     Period,
     Profile,
@@ -81,8 +89,10 @@ const TABS: { key: Tab; label: string; icon: IconName; selected: IconName }[] =
         },
     ];
 type Panel =
-    | { kind: 'book' | 'profile' | 'guide' }
+    | { kind: 'book'; suggestedSlot?: BookingSlot }
+    | { kind: 'profile' | 'guide' }
     | { kind: 'visit' | 'record' | 'announcement'; id: string }
+    | { kind: 'clearance'; component: ClearanceComponent }
     | {
           kind: 'notice';
           title: string;
@@ -123,24 +133,6 @@ function Eyebrow({ label }: { label: string }) {
         >
             {label}
         </T>
-    );
-}
-function CheckRow({ label, done }: { label: string; done: boolean }) {
-    const c = useTheme();
-    return (
-        <View style={[row, { paddingVertical: 10 }]}>
-            <Icon
-                name={done ? 'checkmark-circle' : 'ellipse-outline'}
-                size={23}
-                color={done ? c.green : c.muted}
-            />
-            <T size={13} style={{ flex: 1 }}>
-                {label}
-            </T>
-            <T size={11} color={done ? c.green : c.muted}>
-                {done ? 'Complete' : 'To complete'}
-            </T>
-        </View>
     );
 }
 function InfoRow({ label, value }: { label: string; value: string }) {
@@ -261,11 +253,11 @@ function Calendar({
     onSelect,
 }: {
     dates: string[];
-    selected: string;
+    selected?: string;
     onSelect: (date: string) => void;
 }) {
     const c = useTheme();
-    const [month, setMonth] = useState(selected.slice(0, 7));
+    const [month, setMonth] = useState((selected ?? dates[0]).slice(0, 7));
     const first = new Date(month + '-01T12:00:00');
     const offset = (first.getDay() + 6) % 7;
     const count = new Date(
@@ -353,6 +345,11 @@ function Calendar({
                                         disabled: !open,
                                         selected: date === selected,
                                     }}
+                                    aria-pressed={
+                                        Platform.OS === 'web'
+                                            ? date === selected
+                                            : undefined
+                                    }
                                     disabled={!open}
                                     onPress={() => onSelect(date)}
                                     style={{
@@ -395,40 +392,53 @@ function BookingForm({
     state,
     busy,
     saveError,
+    suggestedSlot,
     onBook,
 }: {
     state: PrototypeState;
     busy: boolean;
     saveError: string | null;
+    suggestedSlot?: BookingSlot;
     onBook: (next: PrototypeState) => Promise<void>;
 }) {
     const c = useTheme();
-    const dates = bookingDates(new Date(), state.connected === true);
+    const now = new Date();
+    const dates = bookingDates(now, state.connected === true);
     const [services, setServices] = useState<Service[]>([]);
-    const bookedDates = new Set(
-        state.visits
-            .filter((visit) => visit.status !== 'cancelled')
-            .map((visit) => visit.date),
-    );
     const [date, setDate] = useState(
-        dates.find((day) => {
-            const slots = availability(state, day);
-            return (
-                !bookedDates.has(day) &&
-                (slots.morning > 0 || slots.afternoon > 0)
-            );
-        }) ?? dates[0],
+        () =>
+            suggestedSlot?.date ??
+            dates.find((day) => {
+                if (hasBookingOnDate(state, day)) return false;
+                const slots = availability(state, day, now);
+                return slots.morning > 0 || slots.afternoon > 0;
+            }) ??
+            dates[0],
     );
-    const [period, setPeriod] = useState<Period | null>(null);
+    const [period, setPeriod] = useState<Period | null>(
+        suggestedSlot?.period ?? null,
+    );
     const [notes, setNotes] = useState('');
     const [error, setError] = useState('');
-    const slots = availability(state, date);
-    const occupied = bookedDates.has(date);
+    const [showSaveError, setShowSaveError] = useState(false);
+    const slots = availability(state, date, now);
+    const occupied = hasBookingOnDate(state, date);
+    const dateInWindow = dates.includes(date);
+    const periodAvailable =
+        period !== null && dateInWindow && !occupied && slots[period] > 0;
+    const message =
+        error ||
+        (showSaveError && saveError) ||
+        (period && !periodAvailable && !occupied
+            ? 'This period is no longer available. Choose another date or period.'
+            : null);
     async function submit() {
         if (!period || !services.length || occupied || busy) return;
         try {
             setError('');
-            await onBook(bookVisit(state, { date, services, period, notes }));
+            const next = bookVisit(state, { date, services, period, notes });
+            setShowSaveError(true);
+            await onBook(next);
         } catch (error) {
             setError(
                 error instanceof Error
@@ -514,6 +524,7 @@ function BookingForm({
                     setDate(value);
                     setPeriod(null);
                     setError('');
+                    setShowSaveError(false);
                 }}
             />
             <Eyebrow label="03 / BOOKING PERIOD" />
@@ -529,8 +540,9 @@ function BookingForm({
                         date,
                         key,
                         state.slots?.[date]?.bookingCutoff,
-                    ) <= Date.now();
-                const disabled = slots[key] <= 0 || occupied || busy;
+                    ) <= now.getTime();
+                const disabled =
+                    !dateInWindow || slots[key] <= 0 || occupied || busy;
                 return (
                     <Pressable
                         key={key}
@@ -542,8 +554,15 @@ function BookingForm({
                             selected: period === key,
                             disabled,
                         }}
+                        aria-pressed={
+                            Platform.OS === 'web' ? period === key : undefined
+                        }
                         disabled={disabled}
-                        onPress={() => setPeriod(key)}
+                        onPress={() => {
+                            setPeriod(key);
+                            setError('');
+                            setShowSaveError(false);
+                        }}
                         style={[
                             row,
                             {
@@ -581,7 +600,7 @@ function BookingForm({
                                       ? 'Booking closed'
                                       : slots[key] <= 0
                                         ? 'Unavailable'
-                                        : slots[key] + ' places left'}
+                                        : `${slots[key]} ${slots[key] === 1 ? 'place' : 'places'} left`}
                             </T>
                         </View>
                     </Pressable>
@@ -597,14 +616,16 @@ function BookingForm({
                 editable={!busy}
                 style={{ minHeight: 90, textAlignVertical: 'top' }}
             />
-            {(error || saveError) && (
-                <T color={c.danger} size={12}>
-                    {error || saveError}
-                </T>
+            {message && (
+                <View accessibilityRole="alert">
+                    <T color={c.danger} size={12}>
+                        {message}
+                    </T>
+                </View>
             )}
             <Button
                 loading={busy}
-                disabled={!period || !services.length || occupied}
+                disabled={!periodAvailable || !services.length}
                 icon="checkmark"
                 onPress={() => void submit()}
             >
@@ -692,47 +713,281 @@ function ContactForm({
         </>
     );
 }
-function Guide({ ask }: { ask: (question: string) => Promise<string> }) {
+const SUGGESTION_LABELS: Record<BookingSuggestion['reason'], string> = {
+    earliest: '',
+    match: 'Matches your preferences',
+    same_day: 'Same day',
+    same_period: 'Preferred time of day',
+    other: 'Another available opening',
+};
+
+function SlotSuggestions({
+    state,
+    onSelect,
+    onRefresh,
+}: {
+    state: PrototypeState;
+    onSelect: (slot: BookingSlot) => void;
+    onRefresh: () => Promise<boolean>;
+}) {
+    const c = useTheme();
+    const [preferredDate, setPreferredDate] = useState<string>();
+    const [preferredPeriod, setPreferredPeriod] = useState<Period>();
+    const [calendarOpen, setCalendarOpen] = useState(false);
+    const [staleSlot, setStaleSlot] = useState<BookingSlot>();
+    const [refreshing, setRefreshing] = useState(false);
+    const [refreshFailed, setRefreshFailed] = useState(false);
+    const now = new Date();
+    const hasSchedule = state.connected === true && state.slots !== undefined;
+    const suggestions = recommendBookingSlots(
+        state,
+        { date: preferredDate, period: preferredPeriod },
+        now,
+    );
+    const dayLabel = preferredDate
+        ? dateLabel(preferredDate, {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+          })
+        : 'Any day';
+    const periods = Object.keys(PERIODS) as Period[];
+
+    function chooseDate(date?: string) {
+        setPreferredDate(date);
+        setCalendarOpen(false);
+        setStaleSlot(undefined);
+    }
+
+    function openSuggestion({ date, period }: BookingSlot) {
+        const slot = { date, period };
+        if (!isBookableSlot(state, slot)) {
+            setStaleSlot(slot);
+            return;
+        }
+        onSelect(slot);
+    }
+
+    async function refresh() {
+        setRefreshing(true);
+        setStaleSlot(undefined);
+        setRefreshFailed(!(await onRefresh()));
+        setRefreshing(false);
+    }
+
+    return (
+        <View style={{ gap: 12 }}>
+            <Section title="Find a slot" />
+            <T size={13} weight="600">
+                Preferred day
+            </T>
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={'Preferred day, ' + dayLabel}
+                aria-expanded={calendarOpen}
+                onPress={() => setCalendarOpen(!calendarOpen)}
+                style={[
+                    row,
+                    {
+                        minHeight: 44,
+                        justifyContent: 'space-between',
+                        backgroundColor: c.surface,
+                        borderColor: c.border,
+                        borderWidth: 1,
+                        borderRadius: 14,
+                        paddingHorizontal: 14,
+                    },
+                ]}
+            >
+                <T size={14} weight="600">
+                    {dayLabel}
+                </T>
+                <Icon
+                    name={calendarOpen ? 'chevron-up' : 'chevron-down'}
+                    size={18}
+                />
+            </Pressable>
+            {calendarOpen && (
+                <>
+                    <Calendar
+                        dates={bookingDates(now)}
+                        selected={preferredDate}
+                        onSelect={chooseDate}
+                    />
+                    {preferredDate && (
+                        <Button secondary onPress={() => chooseDate()}>
+                            Use any day
+                        </Button>
+                    )}
+                </>
+            )}
+            <T size={13} weight="600">
+                Preferred period
+            </T>
+            <View style={[row, { flexWrap: 'wrap' }]}>
+                {[undefined, ...periods].map((period) => {
+                    const selected = period === preferredPeriod;
+                    const label = period ? PERIODS[period].label : 'Any period';
+                    return (
+                        <Pressable
+                            key={label}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected }}
+                            aria-pressed={
+                                Platform.OS === 'web' ? selected : undefined
+                            }
+                            onPress={() => {
+                                setPreferredPeriod(period);
+                                setStaleSlot(undefined);
+                            }}
+                            style={{
+                                minHeight: 44,
+                                justifyContent: 'center',
+                                paddingHorizontal: 12,
+                                borderRadius: 14,
+                                borderWidth: 1,
+                                borderColor: selected ? c.green : c.border,
+                                backgroundColor: selected
+                                    ? c.greenSoft
+                                    : c.surface,
+                            }}
+                        >
+                            <T size={13} weight={selected ? '600' : '400'}>
+                                {label}
+                            </T>
+                        </Pressable>
+                    );
+                })}
+            </View>
+            {staleSlot && (
+                <View accessibilityRole="alert">
+                    <T size={13} color={c.danger}>
+                        That slot is no longer available. Choose another
+                        opening.
+                    </T>
+                </View>
+            )}
+            {hasSchedule ? (
+                suggestions.length ? (
+                    <>
+                        <T size={14} weight="700">
+                            Suggested openings
+                        </T>
+                        {suggestions.map((slot) => {
+                            const label = dateLabel(slot.date, {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                            });
+                            const { label: period, time } =
+                                PERIODS[slot.period];
+                            const reason = SUGGESTION_LABELS[slot.reason];
+                            return (
+                                <Card
+                                    key={slot.date + slot.period}
+                                    onPress={() => openSuggestion(slot)}
+                                    accessibilityLabel={[
+                                        label,
+                                        period,
+                                        time,
+                                        reason,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(', ')}
+                                    style={{ padding: 14 }}
+                                >
+                                    <View
+                                        style={[
+                                            row,
+                                            { justifyContent: 'space-between' },
+                                        ]}
+                                    >
+                                        <View style={{ flex: 1, gap: 3 }}>
+                                            <T weight="600">{label}</T>
+                                            <T size={12} color={c.muted}>
+                                                {period} · {time}
+                                            </T>
+                                            {reason ? (
+                                                <T size={12} color={c.green}>
+                                                    {reason}
+                                                </T>
+                                            ) : null}
+                                        </View>
+                                        <Icon name="arrow-forward" size={18} />
+                                    </View>
+                                </Card>
+                            );
+                        })}
+                    </>
+                ) : (
+                    <Empty
+                        title="No openings right now"
+                        description="Refresh to check for new clinic openings."
+                    />
+                )
+            ) : (
+                <Empty
+                    title="Clinic schedule unavailable"
+                    description="Refresh to load clinic availability."
+                />
+            )}
+            {refreshFailed && (
+                <View accessibilityRole="alert">
+                    <T size={13} color={c.danger}>
+                        Couldn’t refresh the clinic schedule. Try again.
+                    </T>
+                </View>
+            )}
+            {(!hasSchedule ||
+                suggestions.length === 0 ||
+                staleSlot ||
+                refreshFailed ||
+                refreshing) && (
+                <Button
+                    secondary
+                    icon="refresh-outline"
+                    loading={refreshing}
+                    onPress={() => void refresh()}
+                >
+                    Refresh clinic schedule
+                </Button>
+            )}
+        </View>
+    );
+}
+
+function Guide({
+    state,
+    onSelect,
+    onRefresh,
+}: {
+    state: PrototypeState;
+    onSelect: (slot: BookingSlot) => void;
+    onRefresh: () => Promise<boolean>;
+}) {
     const c = useTheme();
     const [question, setQuestion] = useState('');
     const [messages, setMessages] = useState<
         { question: string; answer: string }[]
     >([]);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    async function send(value: string) {
-        if (!value.trim() || busy) return;
-        setBusy(true);
-        setError('');
-        try {
-            const answer = await ask(value.trim().slice(0, 500));
-            setMessages((items) => [
-                ...items,
-                { question: value.trim(), answer },
-            ]);
-            setQuestion('');
-        } catch (caught) {
-            setError(
-                caught instanceof Error
-                    ? caught.message
-                    : 'The guide is unavailable.',
-            );
-        } finally {
-            setBusy(false);
-        }
+    function send(value: string) {
+        const query = value.trim().slice(0, 500);
+        if (!query) return;
+
+        setMessages((items) => [
+            ...items,
+            { question: query, answer: guideAnswer(query) },
+        ]);
+        setQuestion('');
     }
     return (
         <>
-            <Badge>AI STUDENT GUIDE</Badge>
-            <T color={c.muted} size={13}>
-                Ask about using the app. Questions go to Neon AI Gateway. Keep
-                medical details private; contact the clinic for medical advice.
-            </T>
-            {error && (
-                <T color={c.danger} size={12}>
-                    {error}
-                </T>
-            )}
+            <SlotSuggestions
+                state={state}
+                onSelect={onSelect}
+                onRefresh={onRefresh}
+            />
+            <Section title="Ask the guide" />
             {messages.map((message, index) => (
                 <View key={index} style={{ gap: 10 }}>
                     <View
@@ -789,8 +1044,7 @@ function Guide({ ask }: { ask: (question: string) => Promise<string> }) {
             />
             <Button
                 icon="arrow-up"
-                disabled={!question.trim() || busy}
-                loading={busy}
+                disabled={!question.trim()}
                 onPress={() => send(question)}
             >
                 Ask the guide
@@ -809,27 +1063,15 @@ function ClearanceDetails({ record }: { record: Clearance }) {
                 </Badge>
             </View>
             <T color={c.muted} size={13}>
-                Year {record.yearLevel} at the time of this record. Clinic staff
-                manage examination results and clearance status.
+                Year {record.yearLevel} at the time of this record.
             </T>
             <Card>
-                <CheckRow
-                    label="Physical examination"
-                    done={record.physicalExam}
-                />
-                <CheckRow
-                    label="Medical documents"
-                    done={record.documentsReceived}
-                />
-                <CheckRow
-                    label="X-ray requirement"
-                    done={record.xrayVerified}
-                />
+                <ClearanceItems record={record} />
             </Card>
-            <T size={13}>{record.notes}</T>
-            {record.exam ? (
+            {record.notes && <T size={13}>{record.notes}</T>}
+            {record.exam && (
                 <>
-                    <Section title="Physical examination" />
+                    <Section title="Existing clinic examination" />
                     <Card>
                         <View
                             style={{ flexDirection: 'row', flexWrap: 'wrap' }}
@@ -884,12 +1126,6 @@ function ClearanceDetails({ record }: { record: Clearance }) {
                         <T size={13}>{record.exam.physicianNotes}</T>
                     </Card>
                 </>
-            ) : (
-                <Empty
-                    title="Examination not recorded yet"
-                    description="Your results will appear here after the clinic adds them."
-                    icon="heart-outline"
-                />
             )}
             {record.reviewedAt && (
                 <T size={11} color={c.muted}>
@@ -939,8 +1175,9 @@ function StudentApp() {
                     periodStarts(a.date, a.period).getTime() -
                     periodStarts(b.date, b.period).getTime(),
             ) ?? [];
+    const activeSchoolYear = state?.activeSchoolYear ?? ACTIVE_SCHOOL_YEAR;
     const current = state?.clearances.find(
-        (record) => record.schoolYear === ACTIVE_SCHOOL_YEAR,
+        (record) => record.schoolYear === activeSchoolYear,
     );
     const unread = ANNOUNCEMENTS.filter(
         (item) => !state?.readAnnouncements.includes(item.id),
@@ -1137,7 +1374,7 @@ function StudentApp() {
                             {current ? LABELS[current.status] : 'Pending'}
                         </T>
                         <T size={10} color={c.muted} style={{ marginTop: 5 }}>
-                            SY {ACTIVE_SCHOOL_YEAR}
+                            SY {activeSchoolYear}
                         </T>
                     </Card>
                     <Card
@@ -1196,10 +1433,10 @@ function StudentApp() {
                         </View>
                         <View style={{ flex: 1 }}>
                             <T weight="600" size={14}>
-                                A little guidance?
+                                AI Student Guide
                             </T>
                             <T size={11} color={c.muted}>
-                                Ask the AI student guide.
+                                Find available clinic appointments.
                             </T>
                         </View>
                         <Icon name="arrow-forward" size={19} />
@@ -1333,8 +1570,8 @@ function StudentApp() {
                     Your health,{'\n'}on record.
                 </T>
                 <T size={13} color={c.muted}>
-                    A separate record for every school year. Clinic staff review
-                    your requirements and examination results.
+                    Submit your forms and X-ray for clinic review. Check each
+                    item for updates.
                 </T>
                 {current && (
                     <Card>
@@ -1352,27 +1589,11 @@ function StudentApp() {
                                 {LABELS[current.status]}
                             </Badge>
                         </View>
-                        <T size={18} weight="600">
-                            A few steps toward clearance.
-                        </T>
-                        <T
-                            size={12}
-                            color={c.muted}
-                            style={{ marginTop: 8, marginBottom: 13 }}
-                        >
-                            {current.notes}
-                        </T>
-                        <CheckRow
-                            label="Physical examination"
-                            done={current.physicalExam}
-                        />
-                        <CheckRow
-                            label="Medical documents"
-                            done={current.documentsReceived}
-                        />
-                        <CheckRow
-                            label="X-ray requirement"
-                            done={current.xrayVerified}
+                        <ClearanceItems
+                            record={current}
+                            onOpen={(component) =>
+                                setPanel({ kind: 'clearance', component })
+                            }
                         />
                         <Button
                             secondary
@@ -1662,6 +1883,7 @@ function StudentApp() {
                     state={state}
                     busy={prototype.busy}
                     saveError={prototype.error}
+                    suggestedSlot={panel.suggestedSlot}
                     onBook={async (next) => {
                         const saved = await prototype.save(next);
                         if (saved) {
@@ -1691,7 +1913,16 @@ function StudentApp() {
                     }}
                 />
             );
-        if (panel.kind === 'guide') return <Guide ask={prototype.ask} />;
+        if (panel.kind === 'guide')
+            return (
+                <Guide
+                    state={state}
+                    onSelect={(suggestedSlot) =>
+                        setPanel({ kind: 'book', suggestedSlot })
+                    }
+                    onRefresh={prototype.reload}
+                />
+            );
         if (panel.kind === 'notice')
             return (
                 <>
@@ -1753,6 +1984,7 @@ function StudentApp() {
             );
             return record ? <ClearanceDetails record={record} /> : null;
         }
+        if (panel.kind === 'clearance') return null;
         if (panel.kind === 'announcement') {
             const item = ANNOUNCEMENTS.find((item) => item.id === panel.id);
             return item ? (
@@ -1883,7 +2115,7 @@ function StudentApp() {
           : panel.kind === 'profile'
             ? 'Contact details'
             : panel.kind === 'guide'
-              ? 'Student guide'
+              ? 'AI Student Guide'
               : panel.kind === 'notice'
                 ? panel.title
                 : panel.kind === 'record'
@@ -1963,7 +2195,7 @@ function StudentApp() {
                                 }}
                                 keyboardShouldPersistTaps="handled"
                             >
-                                {prototype.error && (
+                                {prototype.error && panel?.kind !== 'book' && (
                                     <Card
                                         style={{ backgroundColor: c.amberSoft }}
                                     >
@@ -2070,7 +2302,23 @@ function StudentApp() {
                             </View>
                         </>
                     )}
-                    {panel && state && (
+                    {panel?.kind === 'clearance' && current && (
+                        <ClearanceForm
+                            key={`${current.id}:${panel.component}`}
+                            record={current}
+                            component={panel.component}
+                            onClose={() => setPanel(null)}
+                            onSubmitted={() =>
+                                setPanel({
+                                    kind: 'notice',
+                                    title: 'Submitted for review',
+                                    message:
+                                        'Clinic staff will review this item. Check Records for its status.',
+                                })
+                            }
+                        />
+                    )}
+                    {panel && panel.kind !== 'clearance' && state && (
                         <Sheet
                             title={panelTitle}
                             onClose={() => setPanel(null)}

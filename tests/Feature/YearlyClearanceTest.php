@@ -13,33 +13,51 @@ beforeEach(function () {
 test('yearly medical records preserve earlier student information and examination results', function () {
     $student = Student::factory()->create(['year_level' => 1]);
     $user = User::factory()->create();
-    $payload = ['school_year' => '2026-2027', 'status' => 'incomplete', 'physical_exam' => true, 'documents_received' => false, 'xray_verified' => false,
-        'exam_data' => ['height_cm' => 170.5, 'has_cough' => false, 'has_colds' => null, 'has_allergies' => true, 'allergy_details' => 'Pollen']];
-    $this->actingAs($user)->patch(route('clearances.update', $student), $payload)->assertSessionHasNoErrors();
+    $earlier = Clearance::factory()->for($student)->create([
+        'school_year' => '2026-2027',
+        'status' => 'cleared',
+        'student_snapshot' => $student->clearanceSnapshot(),
+        'exam_data' => ['height_cm' => 170.5, 'has_cough' => false, 'has_colds' => null, 'has_allergies' => true, 'allergy_details' => 'Pollen'],
+        'reviewed_by' => $user->id,
+        'reviewed_at' => now(),
+    ]);
     $student->update(['year_level' => 4]);
+    Clearance::factory()->for($student)->create([
+        'school_year' => '2027-2028', 'physical_exam' => true, 'documents_received' => true, 'xray_verified' => true,
+    ]);
 
-    $this->actingAs($user)->patch(route('clearances.update', $student), [...$payload, 'school_year' => '2027-2028', 'exam_data' => ['weight_kg' => 65]])->assertSessionHasNoErrors();
+    $this->actingAs($user)->patch(route('clearances.update', $student), ['school_year' => '2027-2028', 'status' => 'cleared'])
+        ->assertSessionHasNoErrors();
 
     $this->assertDatabaseCount('clearances', 2);
-    $earlier = $student->clearances()->where('school_year', '2026-2027')->firstOrFail();
-    expect($earlier->student_snapshot['year_level'])->toBe(1);
-    expect($earlier->exam_data)->toMatchArray(['height_cm' => 170.5, 'has_cough' => false, 'has_colds' => null, 'allergy_details' => 'Pollen']);
+    $this->get(route('clearances.show', ['student' => $student, 'school_year' => '2026-2027']))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('record.student_snapshot.year_level', 1)
+        ->where('record.exam_data.height_cm', 170.5)
+        ->where('record.exam_data.has_cough', false)
+        ->where('record.exam_data.has_colds', null)
+        ->where('record.exam_data.allergy_details', 'Pollen'));
     expect($student->clearances()->where('school_year', '2027-2028')->firstOrFail()->student_snapshot['year_level'])->toBe(4);
     $this->assertDatabaseHas('clearances', ['id' => $earlier->id, 'reviewed_by' => $user->id, 'reviewed_at' => '2026-11-24 09:00:00']);
 });
 
-test('saving the same year updates one record and ignores client supplied snapshots and reviewer identities', function () {
+test('sign-off uses the signed-in reviewer and preserves the saved snapshot on repeat requests', function () {
     $student = Student::factory()->create(['year_level' => 2]);
-    $record = Clearance::factory()->for($student)->create(['student_snapshot' => $student->clearanceSnapshot()]);
+    $record = Clearance::factory()->for($student)->create([
+        'student_snapshot' => $student->clearanceSnapshot(), 'physical_exam' => true, 'documents_received' => true, 'xray_verified' => true,
+    ]);
     $user = User::factory()->create();
 
     $this->actingAs($user)->patch(route('clearances.update', $student), [
-        'school_year' => '2026-2027', 'status' => 'pending', 'physical_exam' => false, 'documents_received' => false, 'xray_verified' => false,
-        'student_snapshot' => ['year_level' => 6], 'reviewed_by' => 999, 'notes' => 'Updated record.',
+        'school_year' => '2026-2027', 'status' => 'cleared',
+        'student_snapshot' => ['year_level' => 6], 'reviewed_by' => 999, 'notes' => 'Signed record.',
+    ])->assertSessionHasNoErrors();
+    $this->actingAs(User::factory()->create())->patch(route('clearances.update', $student), [
+        'school_year' => '2026-2027', 'status' => 'cleared', 'notes' => 'Repeated request.',
     ])->assertSessionHasNoErrors();
 
     $this->assertDatabaseCount('clearances', 1);
-    $this->assertDatabaseHas('clearances', ['id' => $record->id, 'reviewed_by' => $user->id, 'notes' => 'Updated record.']);
+    $this->assertDatabaseHas('clearances', ['id' => $record->id, 'reviewed_by' => $user->id, 'notes' => 'Signed record.']);
     expect($record->fresh()->student_snapshot['year_level'])->toBe(2);
 });
 
@@ -85,9 +103,9 @@ test('clearance lookup and dashboard use the selected or active year instead of 
     $this->get(route('dashboard'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('stats.cleared', 0)->where('stats.pending_clearances', 1));
 });
 
-test('medical record validation rejects invalid years or exam data without saving', function (string $key, mixed $value) {
+test('sign-off rejects an invalid school year decision or note', function (string $key, mixed $value) {
     $student = Student::factory()->create();
-    $payload = ['school_year' => '2026-2027', 'status' => 'pending', 'physical_exam' => false, 'documents_received' => false, 'xray_verified' => false];
+    $payload = ['school_year' => '2026-2027', 'status' => 'cleared'];
     data_set($payload, $key, $value);
 
     $this->actingAs(User::factory()->create())->patch(route('clearances.update', $student), $payload)->assertSessionHasErrors($key);
@@ -96,18 +114,15 @@ test('medical record validation rejects invalid years or exam data without savin
 })->with([
     'invalid year format' => ['school_year', '2026'],
     'non consecutive year' => ['school_year', '2026-2028'],
-    'zero height' => ['exam_data.height_cm', 0],
-    'non numeric weight' => ['exam_data.weight_kg', 'unknown'],
-    'fractional blood pressure' => ['exam_data.bp_systolic', 120.5],
-    'future menstrual date' => ['exam_data.last_menstrual_period', '2026-11-25'],
-    'invalid answer' => ['exam_data.has_cough', 'maybe'],
+    'invalid decision' => ['status', 'pending'],
+    'invalid note' => ['notes', ['unexpected']],
 ]);
 
-test('a medical record requires a school year status and explicit clearance checks', function () {
+test('sign-off requires a school year and final decision', function () {
     $student = Student::factory()->create();
 
     $this->actingAs(User::factory()->create())->patch(route('clearances.update', $student), [])
-        ->assertSessionHasErrors(['school_year', 'status', 'physical_exam', 'documents_received', 'xray_verified']);
+        ->assertSessionHasErrors(['school_year', 'status']);
 
     $this->assertDatabaseCount('clearances', 0);
 });

@@ -39,7 +39,15 @@
             "expo-font",
             "expo-secure-store",
             "expo-router",
-            "expo-updates"
+            "expo-updates",
+            [
+                "expo-image-picker",
+                {
+                    "photosPermission": "Allow NEUHealth to choose your X-ray image for medical clearance.",
+                    "cameraPermission": false,
+                    "microphonePermission": false
+                }
+            ]
         ],
         "scheme": "neuhealth"
     }

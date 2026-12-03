@@ -35,12 +35,28 @@ class DatabaseSeeder extends Seeder
                 'program' => $programs[$index % count($programs)], 'year_level' => ($index % 4) + 1,
             ]);
             $status = $index % 5 < 2 ? 'cleared' : ($index % 5 === 2 ? 'incomplete' : 'pending');
-            $student->clearances()->firstOrCreate(['school_year' => config('clinic.active_school_year')], [
+            $clearance = $student->clearances()->firstOrCreate(['school_year' => config('clinic.active_school_year')], [
                 'student_snapshot' => $student->clearanceSnapshot(),
                 'status' => $status, 'physical_exam' => $status !== 'pending', 'documents_received' => $status === 'cleared', 'xray_verified' => $status === 'cleared',
-                'notes' => $status === 'incomplete' ? 'Please bring the remaining enrollment documents for verification.' : null,
+                'notes' => $status === 'incomplete' ? 'Open Records in the student app to check your remaining items.' : null,
                 'reviewed_by' => $status !== 'pending' ? $clinic->id : null, 'reviewed_at' => $status !== 'pending' ? now()->subDay() : null,
             ]);
+
+            if ($index === 3 && $student->email === Str::slug($name, '.').'@students.neu.test' && $clearance->status === 'pending'
+                && ! $clearance->documents_received && $clearance->submissions()->doesntExist()) {
+                $clearance->submissions()->firstOrCreate([
+                    'component' => 'medical_history', 'request_key' => 'demo-medical-history',
+                ], [
+                    'status' => 'submitted',
+                    'payload' => [
+                        'conditions' => ['None reported'],
+                        'answers' => ['family_history' => 'Unknown', 'activity' => 'Moderate'],
+                        'family' => (object) [],
+                        'medications' => [],
+                        'supplements' => [],
+                    ],
+                ]);
+            }
 
             return $student;
         });
@@ -74,7 +90,7 @@ class DatabaseSeeder extends Seeder
         }
 
         foreach ([
-            ['Enrollment health clearance is now open', 'Plan your clinic visit ahead of time. Bring your completed medical index card and the documents required for your enrollment health clearance.', true],
+            ['Enrollment health clearance is now open', 'Open Records in the student app to submit your medical history, physical examination results, and X-ray for clinic review.', true],
             ['A little preparation makes your visit easier', 'Have your appointment reference ready when you arrive. Our clinic team will verify your booking and guide you through your requirements.', true],
             ['Clinic hours and midday break', 'The clinic appointment schedule runs on weekdays, with a midday break from 12:00 PM to 1:00 PM. Check available slots before planning your visit.', true],
             ['Upcoming enrollment clinic advisory', 'A new advisory will be published here once the next enrollment clinic schedule is confirmed.', false],

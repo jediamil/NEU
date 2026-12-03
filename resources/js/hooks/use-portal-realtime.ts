@@ -22,7 +22,6 @@ const topics: Record<string, string[]> = {
         'announcements',
     ],
     appointments: ['students', 'appointments', 'schedules'],
-    'scheduled-students': ['students', 'appointments', 'schedules'],
     students: ['students', 'clearances', 'appointments'],
     clearances: ['students', 'clearances'],
     schedules: ['appointments', 'schedules'],

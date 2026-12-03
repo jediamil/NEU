@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import {
     CalendarDays,
     Check,
@@ -43,12 +43,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { index, status as updateStatus } from '@/routes/appointments';
-import { index as scheduledStudents } from '@/routes/scheduled-students';
 import type { Appointment, AppointmentSlot, Paginated } from '@/types/clinic';
 
 type Props = {
     appointments: Paginated<Appointment>;
     filters: Record<string, string>;
+    clinic_date: string;
     students: { id: number; name: string; student_number: string }[];
     slots: AppointmentSlot[];
     services: Record<string, string>;
@@ -63,6 +63,7 @@ type Props = {
 export default function Appointments({
     appointments,
     filters,
+    clinic_date,
     students,
     slots,
     services,
@@ -118,19 +119,47 @@ export default function Appointments({
         setEditing(appointment);
         setBooking(true);
     }
+
+    function visitAction(appointment: Appointment) {
+        const checkedIn = appointment.status === 'checked_in';
+        const canConfirm =
+            appointment.status === 'scheduled' &&
+            appointment.starts_at.slice(0, 10) === clinic_date;
+
+        if (!checkedIn && !canConfirm) return null;
+
+        return (
+            <Button
+                size="sm"
+                variant={checkedIn ? 'default' : 'outline'}
+                disabled={processing}
+                onClick={() =>
+                    transition(
+                        appointment,
+                        checkedIn ? 'completed' : 'checked_in',
+                    )
+                }
+            >
+                {checkedIn ? (
+                    <CheckCheck className="size-4" />
+                ) : (
+                    <Check className="size-4" />
+                )}
+                {checkedIn ? 'Mark as done' : 'Confirm arrival'}
+            </Button>
+        );
+    }
+
+    const detailAction = details && visitAction(details);
+
     return (
         <>
             <Head title="Appointments" />
             <div className="clinic-page">
                 <PageHeading
                     title="Appointments"
-                    description="Book visits, verify booking references, and check in students."
+                    description="Book visits, confirm student arrivals, and mark visits as done."
                 >
-                    <Button asChild variant="outline">
-                        <Link href={scheduledStudents()}>
-                            Scheduled students
-                        </Link>
-                    </Button>
                     <Button variant="outline" onClick={() => setVerify(true)}>
                         <Ticket className="size-4" />
                         Verify appointment
@@ -188,18 +217,13 @@ export default function Appointments({
                             aria-label="Appointment status"
                             className="field-input w-auto"
                         >
-                            <option value="">All statuses</option>
-                            {[
-                                'scheduled',
-                                'checked_in',
-                                'completed',
-                                'cancelled',
-                                'no_show',
-                            ].map((value) => (
-                                <option key={value} value={value}>
-                                    {value.replace('_', ' ')}
-                                </option>
-                            ))}
+                            <option value="">Active appointments</option>
+                            <option value="all">All statuses</option>
+                            <option value="scheduled">Scheduled</option>
+                            <option value="checked_in">Checked in</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                            <option value="no_show">No-show</option>
                         </select>
                         <select
                             name="service"
@@ -221,39 +245,7 @@ export default function Appointments({
                         appointments={appointments.data}
                         actions={(appointment) => (
                             <div className="flex items-center justify-end gap-2">
-                                {appointment.status === 'scheduled' &&
-                                    new Date(
-                                        appointment.starts_at,
-                                    ).toDateString() ===
-                                        new Date().toDateString() && (
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            disabled={processing}
-                                            onClick={() =>
-                                                transition(
-                                                    appointment,
-                                                    'checked_in',
-                                                )
-                                            }
-                                            className="h-7 text-[10px]"
-                                        >
-                                            <Check className="size-3" />
-                                            Check in
-                                        </Button>
-                                    )}
-                                {appointment.status === 'checked_in' && (
-                                    <Button
-                                        size="sm"
-                                        disabled={processing}
-                                        onClick={() =>
-                                            transition(appointment, 'completed')
-                                        }
-                                        className="h-7 text-[10px]"
-                                    >
-                                        Complete
-                                    </Button>
-                                )}
+                                {visitAction(appointment)}
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <Button
@@ -333,8 +325,8 @@ export default function Appointments({
                     <DialogHeader>
                         <DialogTitle>Verify an appointment</DialogTitle>
                         <DialogDescription>
-                            Enter the booking reference shown on the student’s
-                            appointment pass.
+                            Enter the booking reference for a scheduled or
+                            checked-in visit.
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={lookup} className="mt-3 space-y-5">
@@ -457,6 +449,9 @@ export default function Appointments({
                                 <div className="rounded-lg bg-muted p-3 text-xs leading-relaxed">
                                     {details.notes}
                                 </div>
+                            )}
+                            {detailAction && (
+                                <DialogFooter>{detailAction}</DialogFooter>
                             )}
                         </div>
                     )}

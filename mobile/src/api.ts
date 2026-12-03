@@ -57,9 +57,7 @@ export async function request<T>(
                 options.body === undefined
                     ? undefined
                     : JSON.stringify(options.body),
-            signal: AbortSignal.timeout(
-                path.endsWith('/guide') ? 60000 : 30000,
-            ),
+            signal: AbortSignal.timeout(30000),
         });
     } catch {
         throw new Error(

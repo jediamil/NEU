@@ -169,6 +169,7 @@ export function Button({
                 disabled: disabled || loading,
                 busy: loading,
             }}
+            accessibilityLabel={children}
             disabled={disabled || loading}
             onPress={onPress}
             style={({ pressed }) => [
@@ -264,21 +265,26 @@ export function Section({
         </View>
     );
 }
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({
+    label,
+    error,
+    ...props
+}: TextInputProps & { label: string; error?: string }) {
     const c = useTheme();
     return (
         <View style={{ gap: 7 }}>
-            <T size={12} weight="600">
+            <T size={12} weight="600" color={error ? c.danger : undefined}>
                 {label}
             </T>
             <TextInput
                 accessibilityLabel={label}
+                accessibilityHint={error}
                 placeholderTextColor={c.muted}
                 {...props}
                 style={[
                     {
                         backgroundColor: c.input,
-                        borderColor: c.border,
+                        borderColor: error ? c.danger : c.border,
                         borderWidth: 1,
                         paddingHorizontal: 14,
                         paddingVertical: 13,
@@ -298,11 +304,13 @@ export function Sheet({
     children,
     onClose,
     disabled = false,
+    fullScreen = false,
 }: {
     title: string;
     children: ReactNode;
     onClose: () => void;
     disabled?: boolean;
+    fullScreen?: boolean;
 }) {
     const c = useTheme();
     const insets = useSafeAreaInsets();
@@ -324,23 +332,29 @@ export function Sheet({
                     backgroundColor: c.overlay,
                 }}
             >
-                <Pressable
-                    accessibilityLabel="Close panel"
-                    accessibilityRole="button"
-                    disabled={disabled}
-                    onPress={onClose}
-                    style={StyleSheet.absoluteFill}
-                />
+                {!fullScreen && (
+                    <Pressable
+                        accessibilityLabel="Close panel"
+                        accessibilityRole="button"
+                        disabled={disabled}
+                        onPress={onClose}
+                        style={StyleSheet.absoluteFill}
+                    />
+                )}
                 <View
                     accessibilityViewIsModal
                     style={{
                         backgroundColor: c.bg,
                         width: '100%',
                         maxWidth: 520,
-                        maxHeight: '93%',
-                        borderTopLeftRadius: 28,
-                        borderTopRightRadius: 28,
-                        paddingBottom: Math.max(20, insets.bottom),
+                        flex: fullScreen ? 1 : undefined,
+                        maxHeight: fullScreen ? undefined : '93%',
+                        borderTopLeftRadius: fullScreen ? 0 : 28,
+                        borderTopRightRadius: fullScreen ? 0 : 28,
+                        paddingTop: fullScreen ? insets.top : undefined,
+                        paddingBottom: fullScreen
+                            ? insets.bottom
+                            : Math.max(20, insets.bottom),
                     }}
                 >
                     <View
@@ -349,8 +363,8 @@ export function Sheet({
                             alignItems: 'center',
                             justifyContent: 'space-between',
                             paddingHorizontal: 24,
-                            paddingTop: 22,
-                            paddingBottom: 16,
+                            paddingTop: fullScreen ? 8 : 22,
+                            paddingBottom: fullScreen ? 8 : 16,
                             borderBottomColor: c.border,
                             borderBottomWidth: 1,
                         }}
@@ -372,12 +386,17 @@ export function Sheet({
                             />
                         </Pressable>
                     </View>
-                    <ScrollView
-                        keyboardShouldPersistTaps="handled"
-                        contentContainerStyle={{ padding: 24, gap: 18 }}
-                    >
-                        {children}
-                    </ScrollView>
+                    {fullScreen ? (
+                        children
+                    ) : (
+                        <ScrollView
+                            key={title}
+                            keyboardShouldPersistTaps="handled"
+                            contentContainerStyle={{ padding: 24, gap: 18 }}
+                        >
+                            {children}
+                        </ScrollView>
+                    )}
                 </View>
             </KeyboardAvoidingView>
         </Modal>

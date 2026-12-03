@@ -98,7 +98,10 @@ export function AppointmentTable({
                 <tbody>
                     {appointments.map((appointment, indexInTable) => {
                         const appointmentLink = index({
-                            query: { search: appointment.reference },
+                            query: {
+                                search: appointment.reference,
+                                status: 'all',
+                            },
                         });
                         const timing = (
                             <AppointmentTiming

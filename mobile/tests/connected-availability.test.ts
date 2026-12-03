@@ -1,8 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { availability, bookVisit, createInitialState } from '../src/domain.ts';
+import {
+    availability,
+    bookVisit,
+    cancelVisit,
+    createInitialState,
+    isBookableSlot,
+    recommendBookingSlots,
+} from '../src/domain.ts';
+import type { PrototypeState } from '../src/domain.ts';
 
 const now = new Date('2026-11-24T01:00:00Z');
+
+function guideState(
+    schedule: Record<string, [number, number]>,
+): PrototypeState {
+    return {
+        ...createInitialState(now),
+        connected: true,
+        visits: [],
+        slots: Object.fromEntries(
+            Object.entries(schedule).map(([date, [morning, afternoon]]) => [
+                date,
+                {
+                    morning,
+                    afternoon,
+                    reserved: {
+                        morning: 24 - morning,
+                        afternoon: 24 - afternoon,
+                    },
+                    dailyRemaining: morning + afternoon,
+                },
+            ]),
+        ),
+    };
+}
 void test('connected availability uses shared counts and never invents demo reservations', () => {
     const state = createInitialState(now);
     state.connected = true;
@@ -83,4 +115,133 @@ void test('connected availability applies a staff cutoff to a previously loaded 
             ),
         /has ended/,
     );
+});
+
+void test('the guide prioritizes selected preferences and sorts matching openings by day and period', () => {
+    const day = '2026-11-25';
+    const later = '2026-11-26';
+    const state = guideState({ [later]: [2, 2], [day]: [2, 2] });
+
+    assert.deepEqual(recommendBookingSlots(state, {}, now), [
+        { date: day, period: 'morning', reason: 'earliest' },
+        { date: day, period: 'afternoon', reason: 'earliest' },
+        { date: later, period: 'morning', reason: 'earliest' },
+    ]);
+    assert.deepEqual(recommendBookingSlots(state, { date: day }, now), [
+        { date: day, period: 'morning', reason: 'match' },
+        { date: day, period: 'afternoon', reason: 'match' },
+    ]);
+    assert.deepEqual(
+        recommendBookingSlots(state, { period: 'afternoon' }, now),
+        [
+            { date: day, period: 'afternoon', reason: 'match' },
+            { date: later, period: 'afternoon', reason: 'match' },
+        ],
+    );
+    assert.deepEqual(
+        recommendBookingSlots(state, { date: later, period: 'afternoon' }, now),
+        [{ date: later, period: 'afternoon', reason: 'match' }],
+    );
+});
+
+void test('a full preferred period returns the same day and next same period when both are open', () => {
+    const day = '2026-11-25';
+    const later = '2026-11-26';
+    const state = guideState({
+        '2026-11-24': [0, 2],
+        [day]: [2, 0],
+        [later]: [1, 3],
+    });
+    const preferences = { date: day, period: 'afternoon' } as const;
+
+    assert.deepEqual(recommendBookingSlots(state, preferences, now), [
+        { date: day, period: 'morning', reason: 'same_day' },
+        { date: later, period: 'afternoon', reason: 'same_period' },
+    ]);
+    assert.deepEqual(
+        recommendBookingSlots(
+            guideState({ [later]: [0, 2] }),
+            preferences,
+            now,
+        ),
+        [{ date: later, period: 'afternoon', reason: 'same_period' }],
+    );
+    assert.deepEqual(
+        recommendBookingSlots(
+            guideState({ [later]: [2, 0] }),
+            preferences,
+            now,
+        ),
+        [{ date: later, period: 'morning', reason: 'other' }],
+    );
+});
+
+void test('recommendations respect published capacity, the campus cutoff, and an existing visit', () => {
+    const atCutoff = new Date('2026-11-24T06:30:00Z');
+    const bookedDay = '2026-11-25';
+    const sunday = '2026-11-29';
+    const state = guideState({
+        '2026-11-23': [1, 0],
+        '2026-11-24': [0, 1],
+        [bookedDay]: [2, 2],
+        '2026-11-26': [0, 0],
+        [sunday]: [0, 1],
+        '2026-12-23': [2, 2],
+    });
+    state.slots!['2026-11-24'].bookingCutoff = '14:30:00';
+    const reserved = bookVisit(
+        state,
+        {
+            date: bookedDay,
+            period: 'morning',
+            service: 'physical_exam',
+            notes: '',
+        },
+        atCutoff,
+        'test-booking',
+    );
+
+    assert.deepEqual(recommendBookingSlots(reserved, {}, atCutoff), [
+        { date: sunday, period: 'afternoon', reason: 'earliest' },
+    ]);
+    const cancelled = cancelVisit(reserved, 'test-booking', atCutoff);
+    assert.deepEqual(
+        recommendBookingSlots(cancelled, { date: bookedDay }, atCutoff),
+        [
+            { date: bookedDay, period: 'morning', reason: 'match' },
+            { date: bookedDay, period: 'afternoon', reason: 'match' },
+        ],
+    );
+});
+
+void test('a slot that filled after a suggestion can no longer be opened or reserved', () => {
+    const date = '2026-11-25';
+    const [suggestion] = recommendBookingSlots(
+        guideState({ [date]: [1, 0] }),
+        {},
+        now,
+    );
+    const full = guideState({ [date]: [0, 0] });
+
+    assert.equal(isBookableSlot(full, suggestion, now), false);
+    assert.throws(
+        () =>
+            bookVisit(
+                full,
+                { ...suggestion, service: 'physical_exam', notes: '' },
+                now,
+            ),
+        /booking period is full/i,
+    );
+});
+
+void test('the guide returns no suggestions when the clinic schedule is missing or empty', () => {
+    const demo = createInitialState(now);
+
+    assert.deepEqual(recommendBookingSlots(demo, {}, now), []);
+    assert.deepEqual(
+        recommendBookingSlots({ ...demo, connected: true }, {}, now),
+        [],
+    );
+    assert.deepEqual(recommendBookingSlots(guideState({}), {}, now), []);
 });

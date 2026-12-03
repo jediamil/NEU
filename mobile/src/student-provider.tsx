@@ -11,6 +11,7 @@ import { AppState } from 'react-native';
 import { createRealtimeClient } from '@neon/realtime/client';
 import type { SealedLiveQuery } from '@neon/realtime/client';
 import { ApiError, request, sessionStorage, REALTIME_URL } from './api';
+import type { Answers, ClearanceComponent, MedicalHistory } from './clearance';
 import type { PrototypeState } from './domain';
 
 function useStudentStore() {
@@ -74,21 +75,24 @@ function useStudentStore() {
         },
         [clear, refresh],
     );
-    const reload = useCallback(async () => {
-        if (!session.current.credential) return;
+    const reload = useCallback(async (): Promise<boolean> => {
+        if (!session.current.credential) return false;
         const captured = generation.current;
         try {
             const next = await api<PrototypeState>('/api/v1/state');
-            if (captured === generation.current) {
-                setState(next);
-                setError(null);
-            }
+            if (captured !== generation.current) return false;
+            setState(next);
+            setError(null);
+            return true;
         } catch (caught) {
-            setError(
-                caught instanceof Error
-                    ? caught.message
-                    : 'Could not refresh your student space.',
-            );
+            if (captured === generation.current) {
+                setError(
+                    caught instanceof Error
+                        ? caught.message
+                        : 'Could not refresh your student space.',
+                );
+            }
+            return false;
         }
     }, [api]);
     useEffect(() => {
@@ -249,6 +253,29 @@ function useStudentStore() {
             setBusy(false);
         }
     }
+    const readClearance = useCallback(
+        (component: ClearanceComponent) =>
+            api<{
+                id: string | null;
+                payload: MedicalHistory | Answers | null;
+            }>('/api/v1/clearance/' + component),
+        [api],
+    );
+
+    async function submitClearance(
+        component: ClearanceComponent,
+        body: {
+            schoolYear: string;
+            previousId: string | null;
+            requestKey: string;
+            payload?: MedicalHistory | Answers;
+            image?: string;
+        },
+    ) {
+        await api('/api/v1/clearance/' + component, 'POST', body);
+        await reload();
+    }
+
     async function save(next: PrototypeState): Promise<PrototypeState | false> {
         if (saving.current || !state) return false;
         saving.current = true;
@@ -315,12 +342,6 @@ function useStudentStore() {
             setBusy(false);
         }
     }
-    async function ask(question: string): Promise<string> {
-        const result = await api<{ answer: string }>('/api/v1/guide', 'POST', {
-            question,
-        });
-        return result.answer;
-    }
     return {
         state,
         busy,
@@ -328,11 +349,12 @@ function useStudentStore() {
         signedIn,
         error,
         liveStatus,
+        readClearance,
+        submitClearance,
         save,
         reload,
         signIn,
         signOut,
-        ask,
     };
 }
 type Store = ReturnType<typeof useStudentStore>;

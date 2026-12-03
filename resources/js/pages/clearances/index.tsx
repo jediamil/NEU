@@ -1,11 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import {
-    Check,
-    ClipboardCheck,
-    LockKeyhole,
-    Search,
-    ShieldCheck,
-} from 'lucide-react';
+import { ClipboardCheck, LockKeyhole, Search, ShieldCheck } from 'lucide-react';
 import {
     dateLabel,
     EmptyState,
@@ -46,7 +40,7 @@ export default function Clearances({
                     title="Medical clearances"
                     description={
                         clinic
-                            ? 'Review screening requirements and update medical clearance for enrollment.'
+                            ? 'Review student submissions and sign off medical clearance for enrollment.'
                             : 'Look up student medical clearance status for enrollment verification.'
                     }
                 >
@@ -125,9 +119,8 @@ export default function Clearances({
                                     <tr>
                                         <th>Student</th>
                                         <th>Degree program</th>
-                                        {clinic && <th>Requirements</th>}
                                         <th>Clearance status</th>
-                                        <th>Last reviewed</th>
+                                        <th>Signed off</th>
                                         {clinic && (
                                             <th>
                                                 <span className="sr-only">
@@ -164,48 +157,6 @@ export default function Clearances({
                                                     Year {student.year_level}
                                                 </p>
                                             </td>
-                                            {clinic && (
-                                                <td>
-                                                    <div className="flex gap-1.5">
-                                                        {(
-                                                            [
-                                                                'physical_exam',
-                                                                'documents_received',
-                                                                'xray_verified',
-                                                            ] as const
-                                                        ).map((key, idx) => (
-                                                            <span
-                                                                key={key}
-                                                                title={
-                                                                    [
-                                                                        'Physical examination',
-                                                                        'Medical documents',
-                                                                        'X-ray verification',
-                                                                    ][idx]
-                                                                }
-                                                                className={
-                                                                    'flex size-6 items-center justify-center rounded-full text-[10px] ' +
-                                                                    (student
-                                                                        .clearance?.[
-                                                                        key
-                                                                    ]
-                                                                        ? 'bg-primary/10 text-primary'
-                                                                        : 'bg-muted text-muted-foreground')
-                                                                }
-                                                            >
-                                                                {student
-                                                                    .clearance?.[
-                                                                    key
-                                                                ] ? (
-                                                                    <Check className="size-3" />
-                                                                ) : (
-                                                                    idx + 1
-                                                                )}
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                </td>
-                                            )}
                                             <td>
                                                 <StatusBadge
                                                     status={

@@ -230,16 +230,17 @@ test('clearance cannot be issued with missing requirements', function () {
     $student = Student::factory()->create();
 
     $this->actingAs($user)->patch(route('clearances.update', $student), ['school_year' => '2026-2027', 'status' => 'cleared', 'physical_exam' => true, 'documents_received' => false, 'xray_verified' => true])
-        ->assertSessionHasErrors(['status' => 'Complete all three requirements before issuing medical clearance.']);
+        ->assertSessionHasErrors(['status' => 'Approve or verify all three items before issuing medical clearance.']);
 
     $this->assertDatabaseMissing('clearances', ['student_id' => $student->id, 'status' => 'cleared']);
 });
 
-test('a completed checklist can receive clearance with reviewer information', function () {
+test('three prior verifications allow final sign-off with reviewer information', function () {
     $user = User::factory()->create();
     $student = Student::factory()->create();
 
-    $this->actingAs($user)->patch(route('clearances.update', $student), ['school_year' => '2026-2027', 'status' => 'cleared', 'physical_exam' => true, 'documents_received' => true, 'xray_verified' => true, 'notes' => 'Verified.'])->assertSessionHasNoErrors();
+    Clearance::factory()->for($student)->create(['physical_exam' => true, 'documents_received' => true, 'xray_verified' => true]);
+    $this->actingAs($user)->patch(route('clearances.update', $student), ['school_year' => '2026-2027', 'status' => 'cleared', 'notes' => 'Verified.'])->assertSessionHasNoErrors();
 
     $this->assertDatabaseHas('clearances', ['student_id' => $student->id, 'status' => 'cleared', 'reviewed_by' => $user->id, 'notes' => 'Verified.']);
 });

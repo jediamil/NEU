@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ResetStudentPassword;
+use App\Http\Requests\ResetStudentPasswordRequest;
 use App\Http\Requests\StudentRequest;
 use App\Models\Appointment;
 use App\Models\Student;
@@ -23,14 +25,27 @@ class StudentController extends Controller
         return Inertia::render('students/index', ['students' => $students, 'filters' => ['search' => $search], 'total' => $search === '' ? $students->total() : Student::query()->count()]);
     }
 
-    public function show(Student $student): Response
+    public function show(Student $student, ResetStudentPassword $passwordReset): Response
     {
         return Inertia::render('students/show', [
             'student' => $student->load('clearance'),
             'appointments' => $student->appointments()->with(['student', 'slot'])->latest()->get()->map(fn (Appointment $appointment) => $appointment->summary()),
             'clearance_history' => $student->clearances()->orderByDesc('school_year')->get(['id', 'school_year', 'status', 'student_snapshot', 'reviewed_at']),
             'active_school_year' => config('clinic.active_school_year'),
+            'mobile_account_linked' => filled($student->neon_auth_id),
+            'password_reset_available' => $passwordReset->isConfigured(),
         ]);
+    }
+
+    public function resetPassword(ResetStudentPasswordRequest $request, Student $student, ResetStudentPassword $action): RedirectResponse
+    {
+        $sessionsRevoked = $action->reset($student, $request->string('password')->toString());
+
+        if (! $sessionsRevoked) {
+            return to_route('students.show', $student)->with('error', 'The password was reset. The student’s existing sessions could not be signed out.');
+        }
+
+        return to_route('students.show', $student)->with('success', 'The student’s password has been reset.');
     }
 
     public function store(StudentRequest $request): RedirectResponse

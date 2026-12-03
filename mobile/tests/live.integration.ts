@@ -35,7 +35,7 @@ async function call(
     return { status: response.status, data };
 }
 void test(
-    'deployed Neon student flows, isolation, capacity, Realtime, and AI availability',
+    'deployed Neon student flows, isolation, capacity, Realtime, and legacy guide',
     { timeout: 240000 },
     async (t) => {
         const pool = new Pool({
@@ -707,25 +707,35 @@ void test(
                 },
             );
             await t.test(
-                'AI Gateway returns an answer or its real credit requirement',
+                'the older guide endpoint authenticates students and returns a built-in answer',
                 async () => {
-                    const result = await call('/api/v1/guide', sessions[0], {
-                        question: 'How do I book a clinic visit?',
-                    });
-                    if (
-                        result.status === 503 &&
-                        /credits/.test(result.data.error)
-                    ) {
-                        console.log('AI_GATEWAY_BLOCKED: ' + result.data.error);
-                        return;
-                    }
+                    const body = { question: 'How do I book a clinic visit?' };
+                    assert.equal(
+                        (await call('/api/v1/guide', undefined, body)).status,
+                        401,
+                    );
+                    assert.equal(
+                        (
+                            await call('/api/v1/guide', sessions[0], {
+                                question: '',
+                            })
+                        ).status,
+                        422,
+                    );
+
+                    const result = await call(
+                        '/api/v1/guide',
+                        sessions[0],
+                        body,
+                    );
+
                     assert.equal(
                         result.status,
                         200,
                         JSON.stringify(result.data),
                     );
-                    assert.ok(result.data.answer);
-                    console.log('AI_GATEWAY_VERIFIED: ' + result.data.model);
+                    assert.deepEqual(Object.keys(result.data), ['answer']);
+                    assert.match(result.data.answer, /Reserve appointment/);
                 },
             );
         } finally {

@@ -1,4 +1,10 @@
+import type { ClearanceItems } from './clearance.ts';
+
 export type Period = 'morning' | 'afternoon';
+export type BookingSlot = { date: string; period: Period };
+export type BookingSuggestion = BookingSlot & {
+    reason: 'earliest' | 'match' | 'same_day' | 'same_period' | 'other';
+};
 export type Service =
     | 'physical_exam'
     | 'xray_verification'
@@ -42,6 +48,7 @@ export type Clearance = {
     xrayVerified: boolean;
     reviewedAt: string | null;
     notes: string;
+    items?: ClearanceItems;
     exam: {
         height: number | null;
         weight: number | null;
@@ -61,6 +68,7 @@ export type PrototypeState = {
     readAnnouncements: string[];
     theme: 'system' | 'light' | 'dark';
     connected?: boolean;
+    activeSchoolYear?: string;
     announcements?: typeof ANNOUNCEMENTS;
     slots?: Record<
         string,
@@ -159,7 +167,7 @@ export const ANNOUNCEMENTS = [
         category: 'CLEARANCE',
         title: 'A little preparation goes a long way.',
         summary: 'Keep your school-year health clearance on track.',
-        body: 'Check your clearance checklist before your clinic visit. Bring the documents requested by the clinic, and keep your appointment reference ready. Your record will show Pending, Incomplete, or Cleared as clinic staff review your requirements.',
+        body: 'Open Records to send your medical history, physical examination results, and X-ray to the clinic. Check each item for feedback and keep your appointment reference ready for clinic visits.',
         icon: 'shield-checkmark-outline' as const,
         color: 'green',
     },
@@ -304,6 +312,65 @@ export function availability(
         reserved,
         dailyRemaining,
     };
+}
+export function hasBookingOnDate(state: PrototypeState, date: string): boolean {
+    return state.visits.some(
+        (visit) => visit.date === date && visit.status !== 'cancelled',
+    );
+}
+export function isBookableSlot(
+    state: PrototypeState,
+    slot: BookingSlot,
+    now = new Date(),
+): boolean {
+    return (
+        bookingDates(now, state.connected === true).includes(slot.date) &&
+        !hasBookingOnDate(state, slot.date) &&
+        availability(state, slot.date, now)[slot.period] > 0
+    );
+}
+export function recommendBookingSlots(
+    state: PrototypeState,
+    { date, period }: Partial<BookingSlot>,
+    now = new Date(),
+): BookingSuggestion[] {
+    if (!state.connected || !state.slots) return [];
+
+    const periods = Object.keys(PERIODS) as Period[];
+    const openings = bookingDates(now).flatMap((day) => {
+        if (hasBookingOnDate(state, day)) return [];
+
+        const remaining = availability(state, day, now);
+        return periods
+            .filter((option) => remaining[option] > 0)
+            .map((option) => ({ date: day, period: option }));
+    });
+    const matches = openings.filter(
+        (slot) =>
+            (!date || slot.date === date) &&
+            (!period || slot.period === period),
+    );
+
+    if (!matches.length && date && period) {
+        const sameDay = openings.find((slot) => slot.date === date);
+        const samePeriodOpenings = openings.filter(
+            (slot) => slot.period === period,
+        );
+        const samePeriod =
+            samePeriodOpenings.find((slot) => slot.date > date) ??
+            samePeriodOpenings.at(-1);
+        const alternatives: BookingSuggestion[] = [];
+        if (sameDay) alternatives.push({ ...sameDay, reason: 'same_day' });
+        if (samePeriod)
+            alternatives.push({ ...samePeriod, reason: 'same_period' });
+        if (alternatives.length) return alternatives;
+    }
+
+    const reason =
+        !date && !period ? 'earliest' : matches.length ? 'match' : 'other';
+    return (matches.length ? matches : openings)
+        .slice(0, 3)
+        .map((slot) => ({ ...slot, reason }));
 }
 export function createInitialState(now = new Date()): PrototypeState {
     const upcoming = bookingDates(
@@ -483,12 +550,7 @@ export function bookVisit(
         throw new Error(
             'Booking has ended for this period. Please choose another.',
         );
-    if (
-        state.visits.some(
-            (visit) =>
-                visit.date === input.date && visit.status !== 'cancelled',
-        )
-    )
+    if (hasBookingOnDate(state, input.date))
         throw new Error(
             'You already have an appointment on this date. Cancel it before booking a different period.',
         );
@@ -556,14 +618,12 @@ export function updateContact(
 }
 export function guideAnswer(question: string): string {
     if (/cancel|reschedul/i.test(question))
-        return 'Open My visits and select your scheduled appointment. You can cancel before the period starts, then book another available period. Prototype changes are saved only on this device.';
-    if (/book|appointment|schedul|time|slot/i.test(question))
-        return 'Tap Book a visit, choose a service and an open calendar date, then select Morning (8 AM–12 PM) or Afternoon (1–4 PM). Booking closes at the cutoff set by the clinic or when the period ends, whichever comes first. Bring your reference when you visit the clinic.';
-    if (/clearance|record|history|exam|x.?ray/i.test(question))
-        return 'Open Records to see each school-year clearance and its checklist. Tap an earlier year to view that year’s examination record. Clinic staff review requirements and update clearance; booking an appointment does not automatically clear you.';
+        return 'Open My visits and select your scheduled appointment. You can cancel before its period starts, then book another available period.';
     if (/document|bring|requirement/i.test(question))
-        return 'Check your clearance checklist and the clinic announcements for required documents. In the connected app, clinic staff will publish the current requirements.';
-    if (/neon|offline|prototype|sync|demo/i.test(question))
-        return 'This is an offline prototype. It uses fictional student records and saves changes on this iPhone. It is not yet connected to the clinic portal.';
-    return 'I can explain booking, cancellation, clearance records, and how this prototype works. For health questions or clinic-specific requirements, speak with the university clinic.';
+        return 'Open Records to submit your medical history, physical examination results, and X-ray. Check Updates for the latest clinic announcements.';
+    if (/clearance|record|history/i.test(question))
+        return 'Open Records to see each item’s review status and the clearance for your school year. Clinic staff sign off when your requirements are complete.';
+    if (/book|appointment|schedul|time|slot/i.test(question))
+        return 'Open Book a visit and choose your services, date, and morning or afternoon period. Review the details, then tap Reserve appointment. Booking closes at the clinic cutoff or when the period ends, whichever comes first.';
+    return 'I can help with booking, cancelling appointments, and finding clearance requirements. For health advice, contact the university clinic.';
 }

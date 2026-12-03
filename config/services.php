@@ -5,6 +5,9 @@ return [
         'function_url' => env('NEON_FUNCTION_URL'),
         'realtime_url' => env('NEON_REALTIME_URL'),
         'portal_secret' => env('NEU_PORTAL_REALTIME_SECRET'),
+        'auth_url' => env('NEON_AUTH_BASE_URL', ''),
+        'auth_admin_email' => env('NEON_AUTH_ADMIN_EMAIL', ''),
+        'auth_admin_password' => env('NEON_AUTH_ADMIN_PASSWORD', ''),
     ],
 
     /*
