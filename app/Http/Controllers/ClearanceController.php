@@ -107,8 +107,21 @@ class ClearanceController extends Controller
 
         DB::transaction(function () use ($request, $student, $year, $followUp): void {
             $record = $student->clearances()->where('school_year', $year)->lockForUpdate()->firstOrFail();
-            if ($record->status === 'cleared') {
-                throw ValidationException::withMessages(['student_follow_up' => 'Clearance for this school year has already been confirmed.']);
+            $confirmed = $record->status === 'cleared';
+            if ($confirmed !== $request->boolean('editing_confirmation')) {
+                throw ValidationException::withMessages(['student_follow_up' => 'The confirmation status changed. Review the current record and try again.']);
+            }
+            if ($confirmed) {
+                if ($followUp === null) {
+                    throw ValidationException::withMessages(['student_follow_up' => 'Choose a follow-up assessment to change this confirmed clearance.']);
+                }
+
+                $record->fill([
+                    'status' => 'incomplete',
+                    'notes' => null,
+                    'reviewed_by' => null,
+                    'reviewed_at' => null,
+                ]);
             }
 
             $record->update([
@@ -130,7 +143,12 @@ class ClearanceController extends Controller
             if (! $record) {
                 throw ValidationException::withMessages(['status' => 'Verify all three items before confirming clearance.']);
             }
-            if ($record->status === 'cleared') {
+            $confirmed = $record->status === 'cleared';
+            $editingConfirmation = $request->validated('editing_confirmation');
+            if ($editingConfirmation !== null && $confirmed !== $request->boolean('editing_confirmation')) {
+                throw ValidationException::withMessages(['status' => 'The confirmation status changed. Review the current record and try again.']);
+            }
+            if ($confirmed && $editingConfirmation === null) {
                 return;
             }
 
@@ -141,9 +159,16 @@ class ClearanceController extends Controller
                 }
             }
 
-            $record->fill($request->safe()->only('notes'))->fill([
+            $record->fill($request->safe()->only('notes'));
+            if ($confirmed && ! $record->isDirty('notes')) {
+                return;
+            }
+
+            $record->fill([
                 'status' => 'cleared',
                 'student_snapshot' => $record->student_snapshot ?? $student->clearanceSnapshot(),
+                'student_follow_up' => null,
+                'student_follow_up_note' => null,
                 'reviewed_by' => $request->user()?->id,
                 'reviewed_at' => now(),
             ])->save();

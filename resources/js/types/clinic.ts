@@ -17,6 +17,7 @@ export type ClearanceRecord = {
     student_follow_up?: ClearanceFollowUp | null;
     student_follow_up_note?: string | null;
     reviewed_at?: string | null;
+    updated_at?: string | null;
 };
 export type BookingPeriod = 'morning' | 'afternoon';
 export type ExamData = {

@@ -19,6 +19,7 @@ class ClearanceRequest extends FormRequest
             'school_year' => ['required', new SchoolYear],
             'status' => ['required', 'in:cleared'],
             'notes' => ['nullable', 'string', 'max:3000'],
+            'editing_confirmation' => ['sometimes', 'boolean'],
         ];
     }
 }

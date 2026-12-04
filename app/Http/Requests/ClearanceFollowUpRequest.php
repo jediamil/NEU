@@ -21,6 +21,7 @@ class ClearanceFollowUpRequest extends FormRequest
             'school_year' => ['required', new SchoolYear],
             'student_follow_up' => ['present', 'nullable', 'in:medical_treatment,medication,pre_enrollment_requirements,further_evaluation'],
             'student_follow_up_note' => ['nullable', 'string', 'max:1500'],
+            'editing_confirmation' => ['sometimes', 'boolean'],
         ];
     }
 }

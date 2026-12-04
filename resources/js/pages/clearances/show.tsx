@@ -400,50 +400,51 @@ function ExistingExam({ exam }: { exam: ExamData }) {
 function AssessmentForm({
     studentId,
     record,
-    ready,
+    verifiedCount,
 }: {
     studentId: number;
     record: ClearanceRecord;
-    ready: boolean;
+    verifiedCount: number;
 }) {
+    const confirmed = record.status === 'cleared';
+    const ready = verifiedCount === clearanceComponents.length;
     const form = useForm({
         school_year: record.school_year,
-        outcome: String(record.student_follow_up ?? ''),
-        followUpNote: record.student_follow_up_note ?? '',
-        clearanceNote: record.notes ?? '',
+        outcome:
+            confirmed && ready
+                ? 'fit_to_enroll'
+                : (record.student_follow_up ?? ''),
+        notes: record.notes ?? '',
+        student_follow_up_note: record.student_follow_up_note ?? '',
     });
 
-    if (record.status === 'cleared') {
-        return (
-            ready && (
-                <footer className="grid gap-2 border-t pt-4">
-                    <p className="text-sm font-semibold">
-                        Medical Assessment Status
-                    </p>
-                    <div>
-                        <Badge variant="secondary">{fitToEnroll}</Badge>
-                    </div>
-                </footer>
-            )
-        );
-    }
+    const outcome = form.data.outcome;
+    const confirming = outcome === 'fit_to_enroll';
+    const clearing =
+        !outcome && !confirmed && Boolean(record.student_follow_up);
+    const noteField = confirming ? 'notes' : 'student_follow_up_note';
+    const canSave = confirming
+        ? ready && (!confirmed || form.isDirty)
+        : Boolean(outcome || clearing);
+    const actionLabel =
+        confirming || (!outcome && !clearing)
+            ? 'Confirm clearance'
+            : 'Save assessment';
 
-    const confirming = form.data.outcome === 'fit_to_enroll';
     function submit(event: FormEvent) {
         event.preventDefault();
-        form.transform((data) =>
-            confirming
-                ? {
-                      school_year: data.school_year,
-                      status: 'cleared',
-                      notes: data.clearanceNote,
-                  }
+        if (!canSave || form.processing) return;
+
+        form.transform((data) => ({
+            school_year: data.school_year,
+            editing_confirmation: confirmed,
+            ...(confirming
+                ? { status: 'cleared', notes: data.notes }
                 : {
-                      school_year: data.school_year,
                       student_follow_up: data.outcome,
-                      student_follow_up_note: data.followUpNote,
-                  },
-        );
+                      student_follow_up_note: data.student_follow_up_note,
+                  }),
+        }));
         form.submit(
             confirming ? update(studentId) : updateFollowUp(studentId),
             { preserveScroll: true },
@@ -451,23 +452,24 @@ function AssessmentForm({
     }
 
     return (
-        <footer className="grid gap-4 border-t pt-4">
-            <form onSubmit={submit} className="grid max-w-xl gap-3">
+        <form onSubmit={submit} className="grid gap-4 border-t pt-4">
+            <div className="max-w-xl">
                 <Field
                     label="Medical Assessment Status"
                     htmlFor="medical-assessment-status"
-                    error={form.errors.outcome ?? Object.values(form.errors)[0]}
                 >
                     <select
                         id="medical-assessment-status"
                         className="field-input w-full"
-                        value={form.data.outcome}
+                        value={outcome}
                         disabled={form.processing}
                         onChange={(event) =>
                             form.setData('outcome', event.target.value)
                         }
                     >
-                        <option value="">Choose an assessment</option>
+                        <option value="" disabled={confirmed}>
+                            Choose an assessment
+                        </option>
                         <option value="fit_to_enroll" disabled={!ready}>
                             {fitToEnroll}
                         </option>
@@ -480,46 +482,63 @@ function AssessmentForm({
                         )}
                     </select>
                 </Field>
-                {(form.data.outcome || record.student_follow_up) && (
+            </div>
+            <section
+                className="panel grid gap-3 px-4 py-4 sm:px-5"
+                aria-labelledby="clearance-confirmation-heading"
+            >
+                <div className="grid gap-1">
+                    <h2
+                        id="clearance-confirmation-heading"
+                        className="text-sm font-semibold"
+                    >
+                        Final Clearance Confirmation
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                        {verifiedCount} of {clearanceComponents.length}{' '}
+                        requirements verified
+                    </p>
+                    {confirmed && record.reviewed_at && (
+                        <p className="text-sm text-muted-foreground">
+                            Confirmed {dateLabel(record.reviewed_at)}
+                            {record.reviewer && ' by ' + record.reviewer.name}
+                        </p>
+                    )}
+                </div>
+                <div className="max-w-xl">
                     <Field
                         label="Note to student (optional)"
-                        htmlFor="assessment-note"
+                        htmlFor="clearance-confirmation-note"
                     >
                         <textarea
-                            id="assessment-note"
+                            id="clearance-confirmation-note"
                             className="field-input min-h-20 w-full"
                             maxLength={confirming ? 3000 : 1500}
-                            value={
-                                confirming
-                                    ? form.data.clearanceNote
-                                    : form.data.followUpNote
-                            }
+                            value={form.data[noteField]}
                             onChange={(event) =>
-                                form.setData(
-                                    confirming
-                                        ? 'clearanceNote'
-                                        : 'followUpNote',
-                                    event.target.value,
-                                )
+                                form.setData(noteField, event.target.value)
                             }
-                            disabled={form.processing}
+                            disabled={form.processing || !outcome}
                         />
                     </Field>
+                </div>
+                {confirmed && outcome && !confirming && (
+                    <p className="text-sm text-muted-foreground">
+                        Saving a follow-up assessment changes this school year’s
+                        clearance status to Incomplete.
+                    </p>
                 )}
+                <InputError message={Object.values(form.errors)[0]} />
                 <Button
                     type="submit"
                     className="w-fit"
-                    disabled={
-                        form.processing ||
-                        (confirming && !ready) ||
-                        (!form.data.outcome && !record.student_follow_up)
-                    }
+                    disabled={form.processing || !canSave}
                 >
                     {confirming && <ShieldCheck className="size-4" />}
-                    {confirming ? 'Confirm clearance' : 'Save assessment'}
+                    {form.processing ? 'Saving…' : actionLabel}
                 </Button>
-            </form>
-        </footer>
+            </section>
+        </form>
     );
 }
 
@@ -534,7 +553,7 @@ export default function ClearanceRecordPage({
     requirements: Requirement[];
     school_year: string;
 }) {
-    const ready = requirements.filter(
+    const verifiedCount = requirements.filter(
         (item) =>
             item.status === 'approved' || item.status === 'previously_verified',
     ).length;
@@ -575,36 +594,9 @@ export default function ClearanceRecordPage({
                                 Confirmed
                             </Badge>
                         ) : (
-                            <>
-                                <StatusBadge
-                                    status={record?.status ?? 'pending'}
-                                />
-                                <span className="text-sm text-muted-foreground">
-                                    {ready} of {clearanceComponents.length}{' '}
-                                    verified
-                                </span>
-                            </>
+                            <StatusBadge status={record?.status ?? 'pending'} />
                         )}
                     </div>
-                    {confirmed && (record.reviewed_at || record.notes) && (
-                        <details className="basis-full border-t pt-3 text-sm">
-                            <summary className="cursor-pointer text-muted-foreground">
-                                Confirmation details
-                            </summary>
-                            {record.reviewed_at && (
-                                <p className="mt-2 text-muted-foreground">
-                                    Confirmed {dateLabel(record.reviewed_at)}
-                                    {record.reviewer &&
-                                        ' by ' + record.reviewer.name}
-                                </p>
-                            )}
-                            {record.notes && (
-                                <p className="mt-2 wrap-anywhere whitespace-pre-wrap">
-                                    {record.notes}
-                                </p>
-                            )}
-                        </details>
-                    )}
                 </header>
                 <div className="grid min-w-0 gap-3">
                     {requirements.map((item) => (
@@ -617,10 +609,16 @@ export default function ClearanceRecordPage({
                 </div>
                 {record && (
                     <AssessmentForm
-                        key={school_year}
+                        key={[
+                            student.id,
+                            school_year,
+                            record.status,
+                            record.student_follow_up,
+                            record.updated_at,
+                        ].join(':')}
                         studentId={student.id}
                         record={record}
-                        ready={ready === clearanceComponents.length}
+                        verifiedCount={verifiedCount}
                     />
                 )}
             </div>
