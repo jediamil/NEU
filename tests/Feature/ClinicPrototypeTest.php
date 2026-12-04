@@ -230,7 +230,7 @@ test('clearance cannot be issued with missing requirements', function () {
     $student = Student::factory()->create();
 
     $this->actingAs($user)->patch(route('clearances.update', $student), ['school_year' => '2026-2027', 'status' => 'cleared', 'physical_exam' => true, 'documents_received' => false, 'xray_verified' => true])
-        ->assertSessionHasErrors(['status' => 'Approve or verify all three items before issuing medical clearance.']);
+        ->assertSessionHasErrors(['status' => 'Verify all three items before confirming clearance.']);
 
     $this->assertDatabaseMissing('clearances', ['student_id' => $student->id, 'status' => 'cleared']);
 });

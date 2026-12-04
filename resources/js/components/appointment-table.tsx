@@ -11,6 +11,7 @@ import {
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { index } from '@/routes/appointments';
+import { show as studentShow } from '@/routes/students';
 import type { Appointment } from '@/types/clinic';
 
 function AppointmentTiming({
@@ -120,9 +121,14 @@ export function AppointmentTable({
                                                 index={indexInTable}
                                             />
                                             <div>
-                                                <p className="font-medium">
+                                                <TextLink
+                                                    href={studentShow(
+                                                        appointment.student.id,
+                                                    )}
+                                                    className="font-medium"
+                                                >
                                                     {appointment.student.name}
-                                                </p>
+                                                </TextLink>
                                                 <p className="mt-1 text-xs text-muted-foreground">
                                                     {
                                                         appointment.student

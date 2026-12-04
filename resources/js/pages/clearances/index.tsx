@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, setLayoutProps, usePage } from '@inertiajs/react';
 import { ClipboardCheck, LockKeyhole, Search, ShieldCheck } from 'lucide-react';
 import {
     dateLabel,
@@ -32,12 +32,14 @@ export default function Clearances({
 }) {
     const { auth, errors } = usePage().props;
     const clinic = auth.user.role === 'clinic';
+    const title = clinic ? 'Medical History' : 'Medical clearances';
+    setLayoutProps({ breadcrumbs: [{ title, href: index() }] });
     return (
         <>
-            <Head title="Medical clearances" />
+            <Head title={title} />
             <div className="clinic-page">
                 <PageHeading
-                    title="Medical clearances"
+                    title={title}
                     description={
                         clinic
                             ? 'Review student submissions and sign off medical clearance for enrollment.'
@@ -215,6 +217,3 @@ export default function Clearances({
         </>
     );
 }
-Clearances.layout = {
-    breadcrumbs: [{ title: 'Medical clearances', href: index() }],
-};

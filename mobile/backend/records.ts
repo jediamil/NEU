@@ -9,14 +9,18 @@ import {
     readSubmission,
     submitClearance,
 } from './clearance.ts';
-import { maxXrayBytes } from '../src/clearance.ts';
+import {
+    maxXrayBytes,
+    schoolYearAcceptsSubmissions,
+} from '../src/clearance.ts';
 import {
     bookingDates,
     bookingClosesAt,
     PERIODS,
     bookingServices,
+    validateStudentProfile,
 } from '../src/domain.ts';
-import type { Period } from '../src/domain.ts';
+import type { EditableProfile, Period } from '../src/domain.ts';
 
 type Identity = { id: string; name: string; email: string };
 type Variables = { user: Identity; studentId: string };
@@ -79,6 +83,7 @@ records.use('*', async (c, next) => {
 
 records.get('/state', async (c) => {
     const id = c.get('studentId');
+    const activeYear = activeSchoolYear();
     const dates = bookingDates();
     const [
         students,
@@ -90,7 +95,8 @@ records.get('/state', async (c) => {
         schedules,
     ] = await Promise.all([
         pool.query(
-            'SELECT name,student_number AS "studentNumber",program,college,year_level AS "yearLevel",email,phone,theme FROM public.students WHERE id=$1',
+            `SELECT name,student_number AS "studentNumber",age,program,college,year_level AS "yearLevel",
+             COALESCE(email,'') AS email,COALESCE(phone,'') AS phone,theme FROM public.students WHERE id=$1`,
             [id],
         ),
         pool.query(
@@ -107,7 +113,8 @@ records.get('/state', async (c) => {
             c.status,COALESCE(items.value->'physical_exam'->>'status' = 'approved',c.physical_exam) AS "physicalExam",
             COALESCE(items.value->'medical_history'->>'status' = 'approved',c.documents_received) AS "documentsReceived",
             COALESCE(items.value->'xray'->>'status' = 'approved',c.xray_verified) AS "xrayVerified",
-            c.reviewed_at::date::text AS "reviewedAt",COALESCE(c.notes,'') AS notes,c.exam_data AS exam,COALESCE(items.value,'{}'::jsonb) AS items
+            c.reviewed_at::date::text AS "reviewedAt",COALESCE(c.notes,'') AS notes,c.exam_data AS exam,COALESCE(items.value,'{}'::jsonb) AS items,
+            c.student_submission_open AS "openedByClinic",c.student_follow_up AS "followUp",c.student_follow_up_note AS "followUpNote"
             FROM public.clearances c LEFT JOIN LATERAL (
               SELECT jsonb_object_agg(component,jsonb_build_object('id',id::text,'status',status,'reason',review_reason)) AS value
               FROM (
@@ -181,33 +188,40 @@ records.get('/state', async (c) => {
         }),
     );
     const { theme, ...profile } = students.rows[0];
-    const medicalRecords = clearances.rows.map((record) => {
-        const exam = record.exam;
-        return {
-            ...record,
-            exam: exam
-                ? {
-                      height: exam.height_cm ?? null,
-                      weight: exam.weight_kg ?? null,
-                      bp:
-                          exam.bp_systolic && exam.bp_diastolic
-                              ? `${exam.bp_systolic}/${exam.bp_diastolic}`
-                              : '',
-                      temperature: exam.temperature_c ?? null,
-                      leftEye: exam.eye_left ?? '',
-                      rightEye: exam.eye_right ?? '',
-                      physicianNotes: exam.physician_notes ?? '',
-                  }
-                : null,
-        };
-    });
+    const medicalRecords = clearances.rows.map(
+        ({ openedByClinic, ...record }) => {
+            const exam = record.exam;
+            return {
+                ...record,
+                submissionsOpen: schoolYearAcceptsSubmissions(
+                    record.schoolYear,
+                    activeYear,
+                    openedByClinic,
+                ),
+                exam: exam
+                    ? {
+                          height: exam.height_cm ?? null,
+                          weight: exam.weight_kg ?? null,
+                          bp:
+                              exam.bp_systolic && exam.bp_diastolic
+                                  ? `${exam.bp_systolic}/${exam.bp_diastolic}`
+                                  : '',
+                          temperature: exam.temperature_c ?? null,
+                          leftEye: exam.eye_left ?? '',
+                          rightEye: exam.eye_right ?? '',
+                          physicianNotes: exam.physician_notes ?? '',
+                      }
+                    : null,
+            };
+        },
+    );
     return c.json({
         version: 1,
         started: true,
         connected: true,
         profile,
         theme,
-        activeSchoolYear: activeSchoolYear(),
+        activeSchoolYear: activeYear,
         visits: visits.rows,
         clearances: medicalRecords,
         announcements: announcements.rows,
@@ -234,7 +248,13 @@ const xrayLimit = bodyLimit({
 
 records.get('/clearance/:component', async (c) => {
     const component = clearanceComponent(c.req.param('component'));
-    return c.json(await readSubmission(c.get('studentId'), component));
+    return c.json(
+        await readSubmission(
+            c.get('studentId'),
+            component,
+            c.req.query('schoolYear'),
+        ),
+    );
 });
 records.post(
     '/clearance/:component',
@@ -370,31 +390,48 @@ records.post('/visits/:id/cancel', async (c) => {
     return c.json({ ok: true });
 });
 
+const profileColumns = {
+    name: 'name',
+    age: 'age',
+    yearLevel: 'year_level',
+    program: 'program',
+    college: 'college',
+    email: 'email',
+    phone: 'phone',
+    theme: 'theme',
+} satisfies Record<keyof EditableProfile | 'theme', string>;
+
 records.patch('/profile', async (c) => {
-    const data = await body(c.req.raw);
-    if (Object.keys(data).some((key) => !['phone', 'theme'].includes(key)))
-        fail(
-            422,
-            'Identity and clinical records can only be updated by clinic staff.',
-        );
-    const current = (
-        await pool.query(
-            'SELECT phone,theme FROM public.students WHERE id=$1',
-            [c.get('studentId')],
-        )
-    ).rows[0];
-    const phone =
-        data.phone === undefined
-            ? current.phone
-            : text(data.phone, 'contact number', 25);
-    if (phone && !/^[+\d()\s-]{7,25}$/.test(phone))
-        fail(422, 'Enter a valid contact number.');
-    const theme = data.theme ?? current.theme;
-    if (!['system', 'light', 'dark'].includes(theme as string))
+    const { theme, ...input } = await body(c.req.raw);
+    if (theme != null && !['system', 'light', 'dark'].includes(theme as string))
         fail(422, 'Choose a valid appearance.');
+
+    let profile: Partial<EditableProfile>;
+    try {
+        profile = validateStudentProfile(input);
+    } catch (error) {
+        return fail(
+            422,
+            error instanceof Error
+                ? error.message
+                : 'Enter valid student information.',
+        );
+    }
+    const changes = Object.entries({
+        ...profile,
+        ...(theme != null ? { theme } : {}),
+    });
+    if (!changes.length) return c.json({ ok: true });
+
+    const assignments = changes.map(
+        ([field], index) =>
+            profileColumns[field as keyof typeof profileColumns] +
+            '=$' +
+            (index + 2),
+    );
     await pool.query(
-        "UPDATE public.students SET phone=$2,theme=$3,updated_at=(now() AT TIME ZONE 'Asia/Manila') WHERE id=$1",
-        [c.get('studentId'), phone, theme],
+        `UPDATE public.students SET ${assignments.join(',')},updated_at=(now() AT TIME ZONE 'Asia/Manila') WHERE id=$1`,
+        [c.get('studentId'), ...changes.map(([, value]) => value)],
     );
     return c.json({ ok: true });
 });

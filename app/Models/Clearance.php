@@ -24,19 +24,22 @@ use Illuminate\Database\Query\JoinClause;
  * @property bool $documents_received
  * @property bool $xray_verified
  * @property string|null $notes
+ * @property bool $student_submission_open
+ * @property string|null $student_follow_up
+ * @property string|null $student_follow_up_note
  * @property CarbonImmutable|null $reviewed_at
  * @property-read Student $student
  */
-#[Fillable(['student_id', 'school_year', 'student_snapshot', 'exam_data', 'status', 'physical_exam', 'documents_received', 'xray_verified', 'notes', 'reviewed_by', 'reviewed_at'])]
+#[Fillable(['student_id', 'school_year', 'student_snapshot', 'exam_data', 'status', 'physical_exam', 'documents_received', 'xray_verified', 'notes', 'reviewed_by', 'reviewed_at', 'student_submission_open', 'student_follow_up', 'student_follow_up_note'])]
 class Clearance extends Model
 {
     /** @use HasFactory<ClearanceFactory> */
     use HasFactory;
 
     public const array REQUIREMENTS = [
-        'medical_history' => 'documents_received',
         'physical_exam' => 'physical_exam',
         'xray' => 'xray_verified',
+        'medical_history' => 'documents_received',
     ];
 
     /** @return HasMany<ClearanceSubmission, $this> */
@@ -50,7 +53,7 @@ class Clearance extends Model
     {
         $latestIds = $this->submissions()->getQuery()->selectRaw('MAX(id)')->groupBy('component');
 
-        return $this->submissions()->whereIn('id', $latestIds)->with('reviewer:id,name')->get()->keyBy('component');
+        return $this->submissions()->whereIn('id', $latestIds)->with(['reviewer:id,name', 'editor:id,name'])->get()->keyBy('component');
     }
 
     public function requirementStatus(string $component, ?ClearanceSubmission $submission): string
@@ -75,7 +78,7 @@ class Clearance extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['physical_exam' => 'boolean', 'documents_received' => 'boolean', 'xray_verified' => 'boolean', 'reviewed_at' => 'immutable_datetime', 'student_snapshot' => 'array', 'exam_data' => 'array'];
+        return ['physical_exam' => 'boolean', 'documents_received' => 'boolean', 'xray_verified' => 'boolean', 'student_submission_open' => 'boolean', 'reviewed_at' => 'immutable_datetime', 'student_snapshot' => 'array', 'exam_data' => 'array'];
     }
 
     /** @return BelongsTo<Student, $this> */

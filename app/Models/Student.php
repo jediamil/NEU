@@ -21,11 +21,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $year_level
  * @property int|null $age
  * @property string|null $section
+ * @property string|null $phone
  * @property string|null $neon_auth_id
  * @property-read Clearance|null $clearance
  * @property-read Collection<int, Clearance> $clearances
  */
-#[Fillable(['student_number', 'name', 'email', 'program', 'college', 'year_level', 'age', 'section'])]
+#[Fillable(['student_number', 'name', 'email', 'program', 'college', 'year_level', 'age', 'section', 'phone'])]
 #[Hidden(['neon_auth_id', 'theme'])]
 class Student extends Model
 {

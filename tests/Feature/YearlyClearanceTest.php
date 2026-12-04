@@ -66,9 +66,65 @@ test('an unsaved year opens without creating or overwriting a record', function 
     Clearance::factory()->for($student)->create();
 
     $this->actingAs(User::factory()->create())->get(route('clearances.show', ['student' => $student, 'school_year' => '2027-2028']))
-        ->assertOk()->assertInertia(fn (Assert $page) => $page->component('clearances/show')->where('record', null)->where('school_year', '2027-2028')->has('history', 1));
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->component('clearances/show')->where('record', null)->where('school_year', '2027-2028')->missing('history'));
+    $this->get(route('students.show', $student))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->component('students/show')->has('clearance_history', 1));
 
     $this->assertDatabaseCount('clearances', 1);
+});
+
+test('clinic staff can open a past year once and view the three requirements in order', function () {
+    $student = Student::factory()->create();
+    $this->actingAs(User::factory()->create());
+    $year = '2024-2025';
+    $url = route('clearances.show', ['student' => $student, 'school_year' => $year]);
+    $action = route('students.school-years.store', $student);
+
+    $this->post($action, ['school_year' => $year])->assertRedirect($url);
+    $this->post($action, ['school_year' => $year])->assertRedirect($url);
+    $this->assertDatabaseCount('clearances', 1);
+    $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('record.school_year', $year)
+        ->where('record.student_submission_open', true)
+        ->has('requirements', 3)
+        ->where('requirements.0.component', 'physical_exam')
+        ->where('requirements.1.component', 'xray')
+        ->where('requirements.2.component', 'medical_history'));
+});
+
+test('opening an existing confirmed year leaves it closed to submissions', function () {
+    $record = Clearance::factory()->create([
+        'school_year' => '2024-2025',
+        'status' => 'cleared',
+    ]);
+    $this->actingAs(User::factory()->create())
+        ->post(route('students.school-years.store', $record->student), ['school_year' => $record->school_year])
+        ->assertRedirect(route('clearances.show', ['student' => $record->student, 'school_year' => $record->school_year]));
+
+    $this->assertDatabaseCount('clearances', 1);
+    expect($record->fresh()->student_submission_open)->toBeFalse();
+});
+
+test('clinic staff cannot open an invalid or future school year', function (string $year) {
+    $student = Student::factory()->create();
+    $this->actingAs(User::factory()->create())
+        ->post(route('students.school-years.store', $student), ['school_year' => $year])
+        ->assertSessionHasErrors('school_year');
+
+    $this->assertDatabaseCount('clearances', 0);
+})->with(['nonconsecutive' => '2024-2026', 'future' => '2198-2199']);
+
+test('registrars cannot open a year or publish an assessment', function () {
+    $record = Clearance::factory()->create();
+    $this->actingAs(User::factory()->create(['role' => 'registrar']))
+        ->post(route('students.school-years.store', $record->student), ['school_year' => '2024-2025'])
+        ->assertForbidden();
+    $this->patch(route('clearances.follow-up.update', $record->student), [
+        'school_year' => $record->school_year,
+        'student_follow_up' => 'medication',
+    ])->assertForbidden();
+    $this->assertDatabaseCount('clearances', 1);
+    expect($record->fresh()->student_follow_up)->toBeNull();
 });
 
 test('registrars cannot open clinical records or receive exam notes snapshots or reviewer identity', function () {

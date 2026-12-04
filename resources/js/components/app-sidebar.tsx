@@ -45,7 +45,7 @@ export function AppSidebar() {
               },
               { title: 'Student records', href: students(), icon: Users },
               {
-                  title: 'Medical clearances',
+                  title: 'Medical History',
                   href: clearances(),
                   icon: ClipboardCheck,
               },

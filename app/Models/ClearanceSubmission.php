@@ -18,8 +18,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $review_reason
  * @property CarbonImmutable|null $reviewed_at
  * @property-read User|null $reviewer
+ * @property-read User|null $editor
  */
-#[Fillable(['clearance_id', 'component', 'request_key', 'status', 'payload', 'review_reason', 'reviewed_by', 'reviewed_at'])]
+#[Fillable(['clearance_id', 'component', 'request_key', 'status', 'payload', 'review_reason', 'reviewed_by', 'reviewed_at', 'revised_by'])]
 class ClearanceSubmission extends Model
 {
     /** @use HasFactory<ClearanceSubmissionFactory> */
@@ -41,5 +42,11 @@ class ClearanceSubmission extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function editor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'revised_by');
     }
 }

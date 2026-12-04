@@ -1,54 +1,42 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
-import { AppointmentTable } from '@/components/appointment-table';
 import { ClearanceHistory } from '@/components/clearance-history';
-import { SectionHeading, StatusBadge } from '@/components/clinic-ui';
 import { StudentDialog } from '@/components/student-dialog';
 import { StudentPasswordResetDialog } from '@/components/student-password-reset-dialog';
 import { StudentRecordHeading } from '@/components/student-record-heading';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { show as clearanceShow } from '@/routes/clearances';
 import { index } from '@/routes/students';
-import type { Appointment, ClearanceRecord, Student } from '@/types/clinic';
+import type { ClearanceRecord, Student } from '@/types/clinic';
 
 export default function StudentProfile({
     student,
-    appointments,
     clearance_history,
     active_school_year,
     mobile_account_linked,
     password_reset_available,
 }: {
     student: Student;
-    appointments: Appointment[];
     clearance_history: ClearanceRecord[];
     active_school_year: string;
     mobile_account_linked: boolean;
     password_reset_available: boolean;
 }) {
     const [editing, setEditing] = useState(false);
-    const clearance = student.clearance;
     const canResetPassword = mobile_account_linked && password_reset_available;
-    const mobileAccountStatus = mobile_account_linked
-        ? password_reset_available
-            ? 'Linked to the student’s mobile sign-in.'
-            : 'Password resets require Neon Auth configuration.'
-        : 'No mobile sign-in is linked to this student.';
     const studentDetails = [
-        ['Age', student.age ?? 'Not provided', 'col-span-2'],
-        ['Year', student.year_level, 'col-span-2'],
-        ['Section', student.section ?? 'Not provided', 'col-span-2'],
-        ['Course', student.program, 'col-span-3'],
-        ['College', student.college ?? 'Not provided', 'col-span-3'],
-        ['Email', student.email ?? 'Not provided', 'col-span-6'],
-    ];
+        ['Name', student.name],
+        ['Age', student.age],
+        ['Year level', student.year_level],
+        ['Course', student.program],
+        ['College', student.college],
+        ['Email', student.email],
+        ['Contact number', student.phone],
+    ] as const;
 
     return (
         <>
             <Head title={student.name} />
-            <div className="clinic-page @container gap-5">
+            <div className="clinic-page gap-5">
                 <Link
                     href={index()}
                     className="flex w-fit items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary"
@@ -56,101 +44,36 @@ export default function StudentProfile({
                     <ArrowLeft className="size-4" />
                     Back to student records
                 </Link>
-                <div className="grid gap-5 @3xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-                    <StudentRecordHeading
-                        student={student}
-                        onEdit={() => setEditing(true)}
-                    >
-                        <dl className="grid flex-1 grid-cols-6 content-center gap-x-4 gap-y-3 border-t bg-muted/25 px-4 py-4 sm:px-5 @lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.8fr)_minmax(0,1.35fr)]">
-                            {studentDetails.map(([label, value, span]) => (
-                                <div
-                                    key={label}
-                                    className={cn(
-                                        'min-w-0 @lg:col-span-1',
-                                        span,
-                                    )}
-                                >
-                                    <dt className="text-xs font-medium text-muted-foreground">
-                                        {label}
-                                    </dt>
-                                    <dd className="mt-1 text-sm wrap-anywhere">
-                                        {value}
-                                    </dd>
-                                </div>
-                            ))}
-                        </dl>
-                    </StudentRecordHeading>
-
-                    <section
-                        className="panel flex min-w-0 flex-col"
-                        aria-labelledby="current-clearance-heading"
-                    >
-                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
-                            <div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <h2
-                                        id="current-clearance-heading"
-                                        className="text-base font-semibold"
-                                    >
-                                        Medical clearance
-                                    </h2>
-                                    <StatusBadge
-                                        status={clearance?.status ?? 'pending'}
-                                    />
-                                </div>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                    School year {active_school_year}
-                                </p>
-                            </div>
-                            <Button asChild variant="secondary">
-                                <Link href={clearanceShow(student.id)}>
-                                    Review clearance
-                                    <ArrowRight className="size-4" />
-                                </Link>
-                            </Button>
-                        </div>
-                        {clearance?.notes && (
-                            <div className="border-t px-4 py-3 sm:px-5">
-                                <p className="text-xs font-medium text-muted-foreground">
-                                    Clearance notes
-                                </p>
-                                <p className="mt-1 text-sm wrap-anywhere whitespace-pre-wrap">
-                                    {clearance.notes}
-                                </p>
-                            </div>
-                        )}
-                    </section>
-                </div>
-
-                <section
-                    className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5"
-                    aria-labelledby="student-mobile-account"
+                <StudentRecordHeading
+                    student={student}
+                    onEdit={() => setEditing(true)}
+                    actions={
+                        canResetPassword && (
+                            <StudentPasswordResetDialog student={student} />
+                        )
+                    }
                 >
-                    <div className="grid gap-1">
-                        <h2
-                            id="student-mobile-account"
-                            className="text-base font-semibold"
-                        >
-                            Mobile account
-                        </h2>
-                        <p className="text-sm text-muted-foreground">
-                            {mobileAccountStatus}
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-t bg-muted/25 px-4 py-4 sm:px-5 @xl:grid-cols-3 @4xl:grid-cols-4">
+                        {studentDetails.map(([label, value]) => (
+                            <div key={label} className="min-w-0">
+                                <dt className="text-xs font-medium text-muted-foreground">
+                                    {label}
+                                </dt>
+                                <dd className="mt-1 text-sm wrap-anywhere">
+                                    {value || 'Not provided'}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                    {mobile_account_linked && !password_reset_available && (
+                        <p className="border-t px-4 py-3 text-xs text-muted-foreground sm:px-5">
+                            Password resets require Neon Auth configuration.
                         </p>
-                    </div>
-                    {canResetPassword && (
-                        <StudentPasswordResetDialog student={student} />
                     )}
-                </section>
-
-                <section className="panel min-w-0">
-                    <SectionHeading title="Appointment history" />
-                    <AppointmentTable
-                        appointments={appointments}
-                        showStudent={false}
-                    />
-                </section>
+                </StudentRecordHeading>
                 <ClearanceHistory
                     studentId={student.id}
+                    activeSchoolYear={active_school_year}
                     records={clearance_history}
                 />
             </div>

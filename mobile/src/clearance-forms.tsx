@@ -33,9 +33,11 @@ const itemTone: Record<
 
 export function ClearanceItems({
     record,
+    allowSubmission,
     onOpen,
 }: {
     record: Clearance;
+    allowSubmission: boolean;
     onOpen?: (component: ClearanceComponent) => void;
 }) {
     const c = useTheme();
@@ -47,6 +49,7 @@ export function ClearanceItems({
                     item?.status ??
                     (record[legacy] ? 'previously_verified' : 'not_submitted');
                 const editable =
+                    allowSubmission &&
                     record.status !== 'cleared' &&
                     (status === 'not_submitted' || status === 'returned');
                 const viewable =
@@ -91,6 +94,22 @@ export function ClearanceItems({
                                 {item.reason}
                             </T>
                         )}
+                        {key === 'physical_exam' && record.exam && (
+                            <ClinicExamination exam={record.exam} />
+                        )}
+                        {key === 'medical_history' &&
+                            record.status !== 'cleared' &&
+                            record.followUp &&
+                            record.followUpNote && (
+                                <T size={13} color={c.muted}>
+                                    {record.followUpNote}
+                                </T>
+                            )}
+                        {key === 'medical_history' && !!record.notes && (
+                            <T size={13} color={c.muted}>
+                                {record.notes}
+                            </T>
+                        )}
                         {onOpen && (editable || viewable) && (
                             <Button secondary onPress={() => onOpen(key)}>
                                 {label}
@@ -103,14 +122,52 @@ export function ClearanceItems({
     );
 }
 
+function ClinicExamination({ exam }: { exam: NonNullable<Clearance['exam']> }) {
+    const c = useTheme();
+    const measurements = [
+        ['Height', exam.height == null ? '' : exam.height + ' cm'],
+        ['Weight', exam.weight == null ? '' : exam.weight + ' kg'],
+        ['Blood pressure', exam.bp ? exam.bp + ' mmHg' : ''],
+        [
+            'Temperature',
+            exam.temperature == null ? '' : exam.temperature + ' °C',
+        ],
+        ['Left eye', exam.leftEye],
+        ['Right eye', exam.rightEye],
+    ].filter(([, value]) => Boolean(value));
+
+    return (
+        <>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {measurements.map(([label, value]) => (
+                    <View
+                        key={label}
+                        style={{ flexBasis: '46%', paddingBottom: 8 }}
+                    >
+                        <T size={11} color={c.muted}>
+                            {label}
+                        </T>
+                        <T size={14} weight="600">
+                            {value}
+                        </T>
+                    </View>
+                ))}
+            </View>
+            {!!exam.physicianNotes && <T size={13}>{exam.physicianNotes}</T>}
+        </>
+    );
+}
+
 export function ClearanceForm({
     record,
     component,
+    allowSubmission,
     onClose,
     onSubmitted,
 }: {
     record: Clearance;
     component: ClearanceComponent;
+    allowSubmission: boolean;
     onClose: () => void;
     onSubmitted: () => void;
 }) {
@@ -120,6 +177,7 @@ export function ClearanceForm({
     const item = recordAtOpen.items?.[component];
     const id = item?.id ?? null;
     const readonly =
+        !allowSubmission ||
         recordAtOpen.status === 'cleared' ||
         (item != null && item.status !== 'returned');
     const [history, setHistory] = useState(emptyMedicalHistory);
@@ -149,7 +207,7 @@ export function ClearanceForm({
     useEffect(() => {
         if (!id || component === 'xray') return;
         let active = true;
-        void readClearance(component)
+        void readClearance(component, recordAtOpen.schoolYear)
             .then((submission) => {
                 if (!active) return;
                 if (submission.id !== id || !submission.payload) {
@@ -176,7 +234,7 @@ export function ClearanceForm({
         return () => {
             active = false;
         };
-    }, [id, component, readClearance, loadAttempt]);
+    }, [id, component, readClearance, loadAttempt, recordAtOpen.schoolYear]);
 
     async function pickImage() {
         setError(null);
@@ -255,6 +313,7 @@ export function ClearanceForm({
         return (
             <MedicalHistoryForm
                 initialHistory={history}
+                schoolYear={recordAtOpen.schoolYear}
                 readOnly={readonly}
                 reason={item?.reason}
                 saving={saving}
@@ -266,7 +325,11 @@ export function ClearanceForm({
         );
 
     return (
-        <Sheet title={title} onClose={onClose} disabled={saving}>
+        <Sheet
+            title={title + ' · ' + recordAtOpen.schoolYear}
+            onClose={onClose}
+            disabled={saving}
+        >
             {loading ? (
                 <ActivityIndicator
                     color={c.green}

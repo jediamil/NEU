@@ -10,7 +10,8 @@ import {
     demoReservations,
     guideAnswer,
     restoreState,
-    updateContact,
+    clearanceOutcome,
+    updateStudentProfile,
 } from '../src/domain.ts';
 import type { Service } from '../src/domain.ts';
 
@@ -207,9 +208,9 @@ test('a started visit cannot be cancelled', () => {
         /period has started/,
     );
 });
-test('contact edits preserve student identity and previous-year snapshots', () => {
+void test('contact edits preserve student identity and previous-year snapshots', () => {
     const state = createInitialState(now);
-    const next = updateContact(state, {
+    const next = updateStudentProfile(state, {
         name: '  Sam Rivera ',
         email: 'sam@example.test',
         phone: '09123456789',
@@ -220,14 +221,20 @@ test('contact edits preserve student identity and previous-year snapshots', () =
     assert.deepEqual(next.clearances, state.clearances);
     assert.equal(next.clearances[1].yearLevel, 1);
 });
-test('invalid contact information is rejected without changing saved values', () => {
+void test('invalid contact information is rejected without changing saved values', () => {
     const state = createInitialState(now);
     assert.throws(
-        () => updateContact(state, { name: 'A', email: 'bad', phone: '' }),
+        () =>
+            updateStudentProfile(state, { name: 'A', email: 'bad', phone: '' }),
         /name between/,
     );
     assert.throws(
-        () => updateContact(state, { name: 'Alex', email: 'bad', phone: '' }),
+        () =>
+            updateStudentProfile(state, {
+                name: 'Alex',
+                email: 'bad',
+                phone: '',
+            }),
         /valid email/,
     );
     assert.equal(state.profile.name, 'Alex Rivera');
@@ -299,5 +306,56 @@ test('one multi-service visit reserves the entire date until it is cancelled', (
     assert.equal(
         bookVisit(cancelled, morning, now).visits[0].period,
         'morning',
+    );
+});
+
+void test('student profile edits save academic fields and keep the rest of the record', () => {
+    const state = createInitialState(now);
+    const next = updateStudentProfile(state, {
+        name: ' Sam Rivera ',
+        age: '21',
+        yearLevel: '4',
+        program: 'BS Information Systems',
+        college: 'College of Computer Studies',
+        email: '',
+    });
+    assert.equal(next.profile.age, 21);
+    assert.equal(next.profile.yearLevel, 4);
+    assert.equal(next.profile.college, 'College of Computer Studies');
+    assert.equal(next.profile.email, '');
+    assert.equal(next.profile.studentNumber, state.profile.studentNumber);
+    assert.equal(next.clearances, state.clearances);
+    assert.throws(
+        () => updateStudentProfile(state, { yearLevel: '8' }),
+        /year level/,
+    );
+    assert.throws(
+        () => updateStudentProfile(state, { neonAuthId: 'another-account' }),
+        /profile fields/,
+    );
+});
+
+void test('enrollment outcome requires confirmation and all three verified items', () => {
+    const original = createInitialState(now).clearances[0];
+    const pending = {
+        ...original,
+        status: 'pending' as const,
+        physicalExam: true,
+        documentsReceived: true,
+        xrayVerified: true,
+        followUp: 'further_evaluation' as const,
+    };
+    assert.equal(clearanceOutcome(pending), 'For Further Medical Evaluation');
+    assert.equal(
+        clearanceOutcome({
+            ...pending,
+            status: 'cleared',
+            xrayVerified: false,
+        }),
+        'For Further Medical Evaluation',
+    );
+    assert.equal(
+        clearanceOutcome({ ...pending, status: 'cleared' }),
+        'Fit to Enroll',
     );
 });

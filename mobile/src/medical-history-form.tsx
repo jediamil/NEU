@@ -585,6 +585,7 @@ function HistoryReview({
 
 export function MedicalHistoryForm({
     initialHistory,
+    schoolYear,
     readOnly,
     reason,
     saving,
@@ -594,6 +595,7 @@ export function MedicalHistoryForm({
     onSubmit,
 }: {
     initialHistory: MedicalHistory;
+    schoolYear: string;
     readOnly: boolean;
     reason?: string | null;
     saving: boolean;
@@ -684,7 +686,7 @@ export function MedicalHistoryForm({
 
     return (
         <Sheet
-            title="Medical history"
+            title={'Medical History · ' + schoolYear}
             fullScreen
             onClose={closeForm}
             disabled={saving}

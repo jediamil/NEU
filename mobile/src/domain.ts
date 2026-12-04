@@ -1,4 +1,9 @@
-import type { ClearanceItems } from './clearance.ts';
+import {
+    clearanceComponents,
+    clearanceFollowUpLabels,
+    fitToEnroll,
+} from './clearance.ts';
+import type { ClearanceFollowUp, ClearanceItems } from './clearance.ts';
 
 export type Period = 'morning' | 'afternoon';
 export type BookingSlot = { date: string; period: Period };
@@ -21,12 +26,14 @@ export type Tab = 'home' | 'visits' | 'records' | 'updates' | 'profile';
 export type Profile = {
     name: string;
     studentNumber: string;
+    age?: number | null;
     program: string;
     college?: string | null;
     yearLevel: number;
     email: string;
     phone: string;
 };
+export type EditableProfile = Omit<Profile, 'studentNumber'>;
 export type Visit = {
     id: string;
     reference: string;
@@ -49,6 +56,9 @@ export type Clearance = {
     reviewedAt: string | null;
     notes: string;
     items?: ClearanceItems;
+    submissionsOpen?: boolean;
+    followUp?: ClearanceFollowUp | null;
+    followUpNote?: string | null;
     exam: {
         height: number | null;
         weight: number | null;
@@ -59,6 +69,19 @@ export type Clearance = {
         physicianNotes: string;
     } | null;
 };
+
+export function clearanceOutcome(record: Clearance): string {
+    if (
+        record.status === 'cleared' &&
+        clearanceComponents.every(({ key, legacy }) => {
+            const item = record.items?.[key];
+            return item ? item.status === 'approved' : record[legacy];
+        })
+    )
+        return fitToEnroll;
+    if (record.followUp) return clearanceFollowUpLabels[record.followUp];
+    return record.status === 'incomplete' ? 'Incomplete' : 'Pending';
+}
 export type PrototypeState = {
     version: 1;
     started: boolean;
@@ -593,27 +616,106 @@ export function cancelVisit(
         ),
     };
 }
-export function updateContact(
-    state: PrototypeState,
-    input: { name: string; email: string; phone: string },
-): PrototypeState {
-    if (input.name.trim().length < 2 || input.name.trim().length > 100)
-        throw new Error('Enter a name between 2 and 100 characters.');
+function profileText(
+    value: unknown,
+    min: number,
+    max: number,
+    message: string,
+) {
+    const text = typeof value === 'string' ? value.trim() : null;
+    if (text == null || text.length < min || text.length > max)
+        throw new Error(message);
+    return text;
+}
+
+function profileInteger(
+    value: unknown,
+    min: number,
+    max: number,
+    label: string,
+) {
+    const number =
+        typeof value === 'string' && /^\d+$/.test(value.trim())
+            ? Number(value)
+            : value;
     if (
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim()) ||
-        input.email.length > 150
+        typeof number !== 'number' ||
+        !Number.isInteger(number) ||
+        number < min ||
+        number > max
     )
-        throw new Error('Enter a valid email address.');
-    if (input.phone.length > 30)
-        throw new Error('Keep the contact number within 30 characters.');
+        throw new Error(
+            'Enter ' + label + ' between ' + min + ' and ' + max + '.',
+        );
+    return number;
+}
+
+const studentProfileFields = {
+    name: (value) =>
+        profileText(
+            value,
+            2,
+            150,
+            'Enter a name between 2 and 150 characters.',
+        ),
+    age: (value) =>
+        value == null || value === ''
+            ? null
+            : profileInteger(value, 1, 130, 'an age'),
+    yearLevel: (value) => profileInteger(value, 1, 6, 'a year level'),
+    program: (value) =>
+        profileText(value, 1, 120, 'Enter a course within 120 characters.'),
+    college: (value) =>
+        profileText(
+            value ?? '',
+            0,
+            150,
+            'Keep the college within 150 characters.',
+        ) || null,
+    email: (value) => {
+        const message = 'Enter a valid email address.';
+        const email = profileText(value ?? '', 0, 150, message);
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+            throw new Error(message);
+        return email;
+    },
+    phone: (value) => {
+        const message = 'Enter a valid contact number.';
+        const phone = profileText(value ?? '', 0, 25, message);
+        if (phone && !/^[+\d()\s-]{7,25}$/.test(phone))
+            throw new Error(message);
+        return phone;
+    },
+} satisfies {
+    [Field in keyof EditableProfile]-?: (
+        value: unknown,
+    ) => EditableProfile[Field];
+};
+
+export const editableProfileFields = Object.keys(
+    studentProfileFields,
+) as (keyof EditableProfile)[];
+
+export function validateStudentProfile(
+    input: Record<string, unknown>,
+): Partial<EditableProfile> {
+    return Object.fromEntries(
+        Object.entries(input).map(([key, value]) => {
+            if (!Object.hasOwn(studentProfileFields, key))
+                throw new Error('Only student profile fields can be edited.');
+            const validate = studentProfileFields[key as keyof EditableProfile];
+            return [key, validate(value)];
+        }),
+    );
+}
+
+export function updateStudentProfile(
+    state: PrototypeState,
+    input: Record<string, unknown>,
+): PrototypeState {
     return {
         ...state,
-        profile: {
-            ...state.profile,
-            name: input.name.trim(),
-            email: input.email.trim(),
-            phone: input.phone.trim(),
-        },
+        profile: { ...state.profile, ...validateStudentProfile(input) },
     };
 }
 export function guideAnswer(question: string): string {

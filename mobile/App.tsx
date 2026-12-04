@@ -21,6 +21,7 @@ import {
     bookingDates,
     bookVisit,
     cancelVisit,
+    clearanceOutcome,
     dateLabel,
     bookingClosesAt,
     guideAnswer,
@@ -28,7 +29,7 @@ import {
     isBookableSlot,
     periodStarts,
     recommendBookingSlots,
-    updateContact,
+    updateStudentProfile,
 } from './src/domain';
 import type {
     BookingSlot,
@@ -92,7 +93,7 @@ type Panel =
     | { kind: 'book'; suggestedSlot?: BookingSlot }
     | { kind: 'profile' | 'guide' }
     | { kind: 'visit' | 'record' | 'announcement'; id: string }
-    | { kind: 'clearance'; component: ClearanceComponent }
+    | { kind: 'clearance'; id: string; component: ClearanceComponent }
     | {
           kind: 'notice';
           title: string;
@@ -107,9 +108,6 @@ const LABELS = {
     completed: 'Completed',
     cancelled: 'Cancelled',
     no_show: 'No-show',
-    pending: 'Pending',
-    incomplete: 'Incomplete',
-    cleared: 'Cleared',
 };
 function tone(status: string): 'green' | 'blue' | 'amber' | 'muted' {
     return status === 'cleared' || status === 'completed'
@@ -638,7 +636,7 @@ function BookingForm({
         </>
     );
 }
-function ContactForm({
+function StudentProfileForm({
     profile,
     busy,
     saveError,
@@ -647,47 +645,104 @@ function ContactForm({
     profile: Profile;
     busy: boolean;
     saveError: string | null;
-    onSave: (input: {
-        name: string;
-        email: string;
-        phone: string;
-    }) => Promise<void>;
+    onSave: (input: Record<string, string>) => Promise<void>;
 }) {
     const c = useTheme();
-    const [name, setName] = useState(profile.name);
-    const [email, setEmail] = useState(profile.email);
-    const [phone, setPhone] = useState(profile.phone);
+    const [initial] = useState(() => ({
+        name: profile.name,
+        age: profile.age?.toString() ?? '',
+        yearLevel: profile.yearLevel.toString(),
+        program: profile.program,
+        college: profile.college ?? '',
+        email: profile.email ?? '',
+        phone: profile.phone ?? '',
+    }));
+    const [draft, setDraft] = useState(initial);
     const [error, setError] = useState('');
+    function setValue(field: keyof typeof draft, value: string) {
+        setDraft((previous) => ({ ...previous, [field]: value }));
+    }
+    async function save() {
+        const changes = Object.fromEntries(
+            Object.entries(draft).filter(
+                ([field, value]) =>
+                    initial[field as keyof typeof initial] !== value,
+            ),
+        );
+        setError('');
+        try {
+            await onSave(changes);
+        } catch (caught) {
+            setError(
+                caught instanceof Error
+                    ? caught.message
+                    : 'Check your student information and try again.',
+            );
+        }
+    }
+
     return (
         <>
-            <T color={c.muted} size={13}>
-                Update your contact number. Your account identity and academic
-                information are managed by clinic staff.
-            </T>
             <Field
-                label="Full name"
+                label="Name"
                 autoComplete="name"
-                value={name}
-                onChangeText={setName}
-                maxLength={100}
-                editable={false}
+                value={draft.name}
+                onChangeText={(value) => setValue('name', value)}
+                maxLength={150}
+                editable={!busy}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                    <Field
+                        label="Age"
+                        keyboardType="number-pad"
+                        value={draft.age}
+                        onChangeText={(value) => setValue('age', value)}
+                        maxLength={3}
+                        editable={!busy}
+                    />
+                </View>
+                <View style={{ flex: 1 }}>
+                    <Field
+                        label="Year level"
+                        keyboardType="number-pad"
+                        value={draft.yearLevel}
+                        onChangeText={(value) => setValue('yearLevel', value)}
+                        maxLength={1}
+                        editable={!busy}
+                    />
+                </View>
+            </View>
+            <Field
+                label="Course"
+                value={draft.program}
+                onChangeText={(value) => setValue('program', value)}
+                maxLength={120}
+                editable={!busy}
             />
             <Field
-                label="Email address"
+                label="College"
+                value={draft.college}
+                onChangeText={(value) => setValue('college', value)}
+                maxLength={150}
+                editable={!busy}
+            />
+            <Field
+                label="Contact email"
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
-                value={email}
-                onChangeText={setEmail}
+                value={draft.email}
+                onChangeText={(value) => setValue('email', value)}
                 maxLength={150}
-                editable={false}
+                editable={!busy}
             />
             <Field
-                label="Contact number (optional)"
+                label="Contact number"
                 keyboardType="phone-pad"
-                value={phone}
-                onChangeText={setPhone}
-                maxLength={30}
+                value={draft.phone}
+                onChangeText={(value) => setValue('phone', value)}
+                maxLength={25}
                 editable={!busy}
             />
             {(error || saveError) && (
@@ -695,20 +750,8 @@ function ContactForm({
                     {error || saveError}
                 </T>
             )}
-            <Button
-                loading={busy}
-                onPress={() => {
-                    setError('');
-                    void onSave({ name, email, phone }).catch((error) =>
-                        setError(
-                            error instanceof Error
-                                ? error.message
-                                : 'Please check your contact details.',
-                        ),
-                    );
-                }}
-            >
-                Save contact details
+            <Button loading={busy} onPress={() => void save()}>
+                Save profile
             </Button>
         </>
     );
@@ -1052,86 +1095,25 @@ function Guide({
         </>
     );
 }
-function ClearanceDetails({ record }: { record: Clearance }) {
-    const c = useTheme();
+function ClearanceDetails({
+    record,
+    allowSubmission,
+    onOpen,
+}: {
+    record: Clearance;
+    allowSubmission: boolean;
+    onOpen: (component: ClearanceComponent) => void;
+}) {
     return (
         <>
-            <View style={[row, { justifyContent: 'space-between' }]}>
-                <Eyebrow label={'SCHOOL YEAR ' + record.schoolYear} />
-                <Badge tone={tone(record.status)}>
-                    {LABELS[record.status]}
-                </Badge>
-            </View>
-            <T color={c.muted} size={13}>
-                Year {record.yearLevel} at the time of this record.
-            </T>
+            <Badge tone={tone(record.status)}>{clearanceOutcome(record)}</Badge>
             <Card>
-                <ClearanceItems record={record} />
+                <ClearanceItems
+                    record={record}
+                    allowSubmission={allowSubmission}
+                    onOpen={onOpen}
+                />
             </Card>
-            {record.notes && <T size={13}>{record.notes}</T>}
-            {record.exam && (
-                <>
-                    <Section title="Existing clinic examination" />
-                    <Card>
-                        <View
-                            style={{ flexDirection: 'row', flexWrap: 'wrap' }}
-                        >
-                            {[
-                                [
-                                    'Height',
-                                    record.exam.height == null
-                                        ? 'Not recorded'
-                                        : record.exam.height + ' cm',
-                                ],
-                                [
-                                    'Weight',
-                                    record.exam.weight == null
-                                        ? 'Not recorded'
-                                        : record.exam.weight + ' kg',
-                                ],
-                                [
-                                    'Blood pressure',
-                                    record.exam.bp
-                                        ? record.exam.bp + ' mmHg'
-                                        : 'Not recorded',
-                                ],
-                                [
-                                    'Temperature',
-                                    record.exam.temperature == null
-                                        ? 'Not recorded'
-                                        : record.exam.temperature + ' °C',
-                                ],
-                            ].map(([label, value]) => (
-                                <View
-                                    key={label}
-                                    style={{ width: '50%', paddingBottom: 17 }}
-                                >
-                                    <T size={11} color={c.muted}>
-                                        {label}
-                                    </T>
-                                    <T size={17} weight="600">
-                                        {value}
-                                    </T>
-                                </View>
-                            ))}
-                        </View>
-                        <InfoRow label="Left eye" value={record.exam.leftEye} />
-                        <InfoRow
-                            label="Right eye"
-                            value={record.exam.rightEye}
-                        />
-                    </Card>
-                    <Section title="Physician’s notes" />
-                    <Card>
-                        <T size={13}>{record.exam.physicianNotes}</T>
-                    </Card>
-                </>
-            )}
-            {record.reviewedAt && (
-                <T size={11} color={c.muted}>
-                    Reviewed {dateLabel(record.reviewedAt)}
-                </T>
-            )}
         </>
     );
 }
@@ -1179,6 +1161,13 @@ function StudentApp() {
     const current = state?.clearances.find(
         (record) => record.schoolYear === activeSchoolYear,
     );
+    const selectedClearance =
+        panel?.kind === 'record' || panel?.kind === 'clearance'
+            ? state?.clearances.find((record) => record.id === panel.id)
+            : undefined;
+    const allowSubmission =
+        selectedClearance?.submissionsOpen ??
+        selectedClearance?.schoolYear === activeSchoolYear;
     const unread = ANNOUNCEMENTS.filter(
         (item) => !state?.readAnnouncements.includes(item.id),
     ).length;
@@ -1371,7 +1360,7 @@ function StudentApp() {
                             Medical clearance
                         </T>
                         <T size={17} weight="700" style={{ marginTop: 3 }}>
-                            {current ? LABELS[current.status] : 'Pending'}
+                            {current ? clearanceOutcome(current) : 'Pending'}
                         </T>
                         <T size={10} color={c.muted} style={{ marginTop: 5 }}>
                             SY {activeSchoolYear}
@@ -1565,48 +1554,16 @@ function StudentApp() {
         if (!state) return null;
         return (
             <>
-                <Eyebrow label="MEDICAL CLEARANCE" />
                 <T size={29} weight="700" style={{ letterSpacing: -1.1 }}>
-                    Your health,{'\n'}on record.
+                    Medical History
                 </T>
-                <T size={13} color={c.muted}>
-                    Submit your forms and X-ray for clinic review. Check each
-                    item for updates.
-                </T>
-                {current && (
-                    <Card>
-                        <View
-                            style={[
-                                row,
-                                {
-                                    justifyContent: 'space-between',
-                                    marginBottom: 14,
-                                },
-                            ]}
-                        >
-                            <Eyebrow label={'SY ' + current.schoolYear} />
-                            <Badge tone={tone(current.status)}>
-                                {LABELS[current.status]}
-                            </Badge>
-                        </View>
-                        <ClearanceItems
-                            record={current}
-                            onOpen={(component) =>
-                                setPanel({ kind: 'clearance', component })
-                            }
-                        />
-                        <Button
-                            secondary
-                            onPress={() =>
-                                setPanel({ kind: 'record', id: current.id })
-                            }
-                            style={{ marginTop: 15 }}
-                        >
-                            View this year’s record
-                        </Button>
-                    </Card>
+                <Section title="School Year History" />
+                {state.clearances.length === 0 && (
+                    <Empty
+                        title="No school-year records yet"
+                        description="School years opened by the clinic will appear here."
+                    />
                 )}
-                <Section title="School-year history" />
                 {state.clearances.map((record) => (
                     <Card
                         key={record.id}
@@ -1628,29 +1585,19 @@ function StudentApp() {
                                 >
                                     <Icon name="document-text-outline" />
                                 </View>
-                                <View>
+                                <View style={{ flex: 1, gap: 5 }}>
                                     <T weight="600" size={15}>
                                         {record.schoolYear}
                                     </T>
-                                    <T size={11} color={c.muted}>
-                                        Year {record.yearLevel} · Medical
-                                        clearance
-                                    </T>
+                                    <Badge tone={tone(record.status)}>
+                                        {clearanceOutcome(record)}
+                                    </Badge>
                                 </View>
                             </View>
                             <Icon name="chevron-forward" size={18} />
                         </View>
-                        <View style={{ marginTop: 12 }}>
-                            <Badge tone={tone(record.status)}>
-                                {LABELS[record.status]}
-                            </Badge>
-                        </View>
                     </Card>
                 ))}
-                <T size={11} color={c.muted}>
-                    Appointment status and medical clearance are tracked
-                    separately.
-                </T>
             </>
         );
     }
@@ -1769,15 +1716,26 @@ function StudentApp() {
                     <T size={12} color={c.muted}>
                         {state.profile.studentNumber}
                     </T>
-                    <Badge>STUDENT ACCOUNT</Badge>
                 </Card>
+                <Section title="Student Information" />
                 <Card>
-                    <InfoRow label="Program" value={state.profile.program} />
+                    <InfoRow
+                        label="Age"
+                        value={state.profile.age?.toString() ?? 'Not provided'}
+                    />
                     <InfoRow
                         label="Year level"
                         value={'Year ' + state.profile.yearLevel}
                     />
-                    <InfoRow label="Email" value={state.profile.email} />
+                    <InfoRow label="Course" value={state.profile.program} />
+                    <InfoRow
+                        label="College"
+                        value={state.profile.college || 'Not provided'}
+                    />
+                    <InfoRow
+                        label="Email"
+                        value={state.profile.email || 'Not provided'}
+                    />
                     <InfoRow
                         label="Contact number"
                         value={state.profile.phone || 'Not provided'}
@@ -1788,7 +1746,7 @@ function StudentApp() {
                         onPress={() => setPanel({ kind: 'profile' })}
                         style={{ marginTop: 18 }}
                     >
-                        Edit contact details
+                        Edit student information
                     </Button>
                 </Card>
                 <Section title="Make yourself comfortable" />
@@ -1899,16 +1857,16 @@ function StudentApp() {
             );
         if (panel.kind === 'profile')
             return (
-                <ContactForm
+                <StudentProfileForm
                     profile={state.profile}
                     busy={prototype.busy}
                     saveError={prototype.error}
                     onSave={async (input) => {
-                        const next = updateContact(state, input);
+                        const next = updateStudentProfile(state, input);
                         if (await prototype.save(next))
                             notice(
                                 'Details saved.',
-                                'Your contact number has been saved to your account. School-year records are preserved.',
+                                'Your student information is up to date.',
                             );
                     }}
                 />
@@ -1979,10 +1937,15 @@ function StudentApp() {
                 </>
             );
         if (panel.kind === 'record') {
-            const record = state.clearances.find(
-                (item) => item.id === panel.id,
-            );
-            return record ? <ClearanceDetails record={record} /> : null;
+            return selectedClearance ? (
+                <ClearanceDetails
+                    record={selectedClearance}
+                    allowSubmission={allowSubmission}
+                    onOpen={(component) =>
+                        setPanel({ kind: 'clearance', id: panel.id, component })
+                    }
+                />
+            ) : null;
         }
         if (panel.kind === 'clearance') return null;
         if (panel.kind === 'announcement') {
@@ -2113,13 +2076,13 @@ function StudentApp() {
         : panel.kind === 'book'
           ? 'Book a visit'
           : panel.kind === 'profile'
-            ? 'Contact details'
+            ? 'Edit student information'
             : panel.kind === 'guide'
               ? 'AI Student Guide'
               : panel.kind === 'notice'
                 ? panel.title
                 : panel.kind === 'record'
-                  ? 'School-year record'
+                  ? 'School Year ' + (selectedClearance?.schoolYear ?? '')
                   : panel.kind === 'visit'
                     ? 'Your appointment'
                     : 'Clinic update';
@@ -2302,19 +2265,17 @@ function StudentApp() {
                             </View>
                         </>
                     )}
-                    {panel?.kind === 'clearance' && current && (
+                    {panel?.kind === 'clearance' && selectedClearance && (
                         <ClearanceForm
-                            key={`${current.id}:${panel.component}`}
-                            record={current}
+                            key={`${selectedClearance.id}:${panel.component}`}
+                            record={selectedClearance}
                             component={panel.component}
-                            onClose={() => setPanel(null)}
+                            allowSubmission={allowSubmission}
+                            onClose={() =>
+                                setPanel({ kind: 'record', id: panel.id })
+                            }
                             onSubmitted={() =>
-                                setPanel({
-                                    kind: 'notice',
-                                    title: 'Submitted for review',
-                                    message:
-                                        'Clinic staff will review this item. Check Records for its status.',
-                                })
+                                setPanel({ kind: 'record', id: panel.id })
                             }
                         />
                     )}

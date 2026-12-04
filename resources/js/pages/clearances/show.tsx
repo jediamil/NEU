@@ -1,28 +1,30 @@
-import { Form, Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, setLayoutProps, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
     ArrowUpRight,
     ChevronDown,
     ShieldCheck,
 } from 'lucide-react';
-import { useState } from 'react';
-import { ClearanceHistory } from '@/components/clearance-history';
-import { dateLabel, SectionHeading, StatusBadge } from '@/components/clinic-ui';
+import type { FormEvent } from 'react';
+import { ClearanceSubmissionEditor } from '@/components/clearance-submission-editor';
+import { dateLabel, Field, StatusBadge } from '@/components/clinic-ui';
 import InputError from '@/components/input-error';
-import { StudentDialog } from '@/components/student-dialog';
-import { StudentRecordHeading } from '@/components/student-record-heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { index, update } from '@/routes/clearances';
+import { update } from '@/routes/clearances';
+import { update as updateFollowUp } from '@/routes/clearances/follow-up';
 import { image, update as review } from '@/routes/clearances/submissions';
+import { index as studentsIndex, show as studentShow } from '@/routes/students';
 import type { ClearanceRecord, ExamData, Student } from '@/types/clinic';
 import {
     cancerField,
     clearanceComponents,
+    clearanceFollowUpLabels,
     clearanceItemLabels,
     examFields,
     familyField,
+    fitToEnroll,
     medicationFields,
     obgynField,
     obgynFields,
@@ -49,6 +51,7 @@ type Requirement = {
         submitted_at: string;
         reviewed_at: string | null;
         reviewer: string | null;
+        editor: string | null;
         review_reason: string | null;
     } | null;
 };
@@ -243,7 +246,10 @@ function ReviewItem({
                     <h2 className="font-semibold">{title}</h2>
                     {submission && (
                         <p className="mt-1 text-xs text-muted-foreground">
-                            Submitted {dateLabel(submission.submitted_at)}
+                            {submission.editor
+                                ? 'Edited by ' + submission.editor + ' · '
+                                : 'Submitted '}
+                            {dateLabel(submission.submitted_at)}
                             {submission.reviewer &&
                                 ' · Reviewed by ' + submission.reviewer}
                         </p>
@@ -317,6 +323,17 @@ function ReviewItem({
                                     values={submission.payload as Answers}
                                 />
                             )}
+                        {record?.id && record.status !== 'cleared' && (
+                            <div>
+                                <ClearanceSubmissionEditor
+                                    key={submission.id}
+                                    clearance={record.id}
+                                    component={component}
+                                    payload={submission.payload}
+                                    submission={submission.id}
+                                />
+                            </div>
+                        )}
                         {canReview && record?.id && (
                             <ReviewForm
                                 key={submission.id}
@@ -326,6 +343,9 @@ function ReviewItem({
                         )}
                     </div>
                 </details>
+            )}
+            {component === 'physical_exam' && record?.exam_data && (
+                <ExistingExam exam={record.exam_data} />
             )}
         </section>
     );
@@ -361,11 +381,11 @@ function ExistingExam({ exam }: { exam: ExamData }) {
             ]),
     );
     return (
-        <details className="panel min-w-0">
-            <summary className="cursor-pointer px-4 py-3 text-sm font-medium sm:px-5">
+        <details className="border-t">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-primary sm:px-5">
                 Existing clinic examination
             </summary>
-            <div className="border-t px-4 py-4 sm:px-5">
+            <div className="px-4 pb-4 sm:px-5">
                 <AnswerList
                     fields={Object.entries(existingExamLabels).map(
                         ([name, label]) => ({ name, label }),
@@ -377,165 +397,233 @@ function ExistingExam({ exam }: { exam: ExamData }) {
     );
 }
 
+function AssessmentForm({
+    studentId,
+    record,
+    ready,
+}: {
+    studentId: number;
+    record: ClearanceRecord;
+    ready: boolean;
+}) {
+    const form = useForm({
+        school_year: record.school_year,
+        outcome: String(record.student_follow_up ?? ''),
+        followUpNote: record.student_follow_up_note ?? '',
+        clearanceNote: record.notes ?? '',
+    });
+
+    if (record.status === 'cleared') {
+        return (
+            ready && (
+                <footer className="grid gap-2 border-t pt-4">
+                    <p className="text-sm font-semibold">
+                        Medical Assessment Status
+                    </p>
+                    <div>
+                        <Badge variant="secondary">{fitToEnroll}</Badge>
+                    </div>
+                </footer>
+            )
+        );
+    }
+
+    const confirming = form.data.outcome === 'fit_to_enroll';
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        form.transform((data) =>
+            confirming
+                ? {
+                      school_year: data.school_year,
+                      status: 'cleared',
+                      notes: data.clearanceNote,
+                  }
+                : {
+                      school_year: data.school_year,
+                      student_follow_up: data.outcome,
+                      student_follow_up_note: data.followUpNote,
+                  },
+        );
+        form.submit(
+            confirming ? update(studentId) : updateFollowUp(studentId),
+            { preserveScroll: true },
+        );
+    }
+
+    return (
+        <footer className="grid gap-4 border-t pt-4">
+            <form onSubmit={submit} className="grid max-w-xl gap-3">
+                <Field
+                    label="Medical Assessment Status"
+                    htmlFor="medical-assessment-status"
+                    error={form.errors.outcome ?? Object.values(form.errors)[0]}
+                >
+                    <select
+                        id="medical-assessment-status"
+                        className="field-input w-full"
+                        value={form.data.outcome}
+                        disabled={form.processing}
+                        onChange={(event) =>
+                            form.setData('outcome', event.target.value)
+                        }
+                    >
+                        <option value="">Choose an assessment</option>
+                        <option value="fit_to_enroll" disabled={!ready}>
+                            {fitToEnroll}
+                        </option>
+                        {Object.entries(clearanceFollowUpLabels).map(
+                            ([value, label]) => (
+                                <option key={value} value={value}>
+                                    {label}
+                                </option>
+                            ),
+                        )}
+                    </select>
+                </Field>
+                {(form.data.outcome || record.student_follow_up) && (
+                    <Field
+                        label="Note to student (optional)"
+                        htmlFor="assessment-note"
+                    >
+                        <textarea
+                            id="assessment-note"
+                            className="field-input min-h-20 w-full"
+                            maxLength={confirming ? 3000 : 1500}
+                            value={
+                                confirming
+                                    ? form.data.clearanceNote
+                                    : form.data.followUpNote
+                            }
+                            onChange={(event) =>
+                                form.setData(
+                                    confirming
+                                        ? 'clearanceNote'
+                                        : 'followUpNote',
+                                    event.target.value,
+                                )
+                            }
+                            disabled={form.processing}
+                        />
+                    </Field>
+                )}
+                <Button
+                    type="submit"
+                    className="w-fit"
+                    disabled={
+                        form.processing ||
+                        (confirming && !ready) ||
+                        (!form.data.outcome && !record.student_follow_up)
+                    }
+                >
+                    {confirming && <ShieldCheck className="size-4" />}
+                    {confirming ? 'Confirm clearance' : 'Save assessment'}
+                </Button>
+            </form>
+        </footer>
+    );
+}
+
 export default function ClearanceRecordPage({
     student,
     record,
     requirements,
     school_year,
-    history,
 }: {
     student: Student;
     record: ClearanceRecord | null;
     requirements: Requirement[];
     school_year: string;
-    history: ClearanceRecord[];
 }) {
-    const [editing, setEditing] = useState(false);
     const ready = requirements.filter(
         (item) =>
             item.status === 'approved' || item.status === 'previously_verified',
     ).length;
-    const details = record?.student_snapshot ?? student;
-    const signedOff = record?.status === 'cleared';
+    const confirmed = record?.status === 'cleared';
+    const profile = studentShow(student.id);
+    setLayoutProps({
+        breadcrumbs: [
+            { title: 'Student records', href: studentsIndex() },
+            { title: 'Student profile', href: profile },
+            { title: school_year },
+        ],
+    });
 
     return (
         <>
-            <Head title={student.name + ' · Medical clearance'} />
+            <Head title={'School year ' + school_year + ' · ' + student.name} />
             <div className="clinic-page gap-5">
                 <Link
-                    href={index({ query: { school_year } })}
+                    href={profile}
                     className="flex w-fit items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary"
                 >
-                    <ArrowLeft className="size-4" /> Medical clearances
+                    <ArrowLeft className="size-4" />
+                    Back to student profile
                 </Link>
-                <StudentRecordHeading
-                    student={student}
-                    onEdit={() => setEditing(true)}
-                >
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t bg-muted/25 px-4 py-3 text-sm sm:px-5">
-                        <span className="font-medium">
+                <header className="panel flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-5">
+                    <div className="min-w-0">
+                        <h1 className="text-xl font-semibold sm:text-2xl">
                             School year {school_year}
-                        </span>
-                        <span className="text-muted-foreground">
-                            {details.program} · Year {details.year_level}
-                        </span>
-                        <StatusBadge status={record?.status ?? 'pending'} />
+                        </h1>
+                        <p className="mt-1 text-sm wrap-anywhere text-muted-foreground">
+                            {student.name}
+                        </p>
                     </div>
-                </StudentRecordHeading>
-                <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-                    <div className="grid min-w-0 gap-3">
-                        {requirements.map((item) => (
-                            <ReviewItem
-                                key={item.component}
-                                record={record}
-                                requirement={item}
-                            />
-                        ))}
-                        {record?.exam_data && (
-                            <ExistingExam exam={record.exam_data} />
+                    <div className="flex flex-wrap items-center gap-3">
+                        {confirmed ? (
+                            <Badge variant="secondary">
+                                <ShieldCheck className="size-3.5" />
+                                Confirmed
+                            </Badge>
+                        ) : (
+                            <>
+                                <StatusBadge
+                                    status={record?.status ?? 'pending'}
+                                />
+                                <span className="text-sm text-muted-foreground">
+                                    {ready} of {clearanceComponents.length}{' '}
+                                    verified
+                                </span>
+                            </>
                         )}
                     </div>
-                    <div className="grid min-w-0 gap-4">
-                        <section className="panel min-w-0">
-                            <SectionHeading
-                                title="Final clinic sign-off"
-                                description={
-                                    signedOff
-                                        ? 'Cleared for enrollment'
-                                        : ready +
-                                          ' of 3 items ready for sign-off'
-                                }
-                            />
-                            <div className="grid gap-3 px-4 py-4 sm:px-5">
-                                {signedOff ? (
-                                    <>
-                                        {record.reviewed_at && (
-                                            <p className="text-sm text-muted-foreground">
-                                                Signed off{' '}
-                                                {dateLabel(record.reviewed_at)}
-                                                {record.reviewer &&
-                                                    ' by ' +
-                                                        record.reviewer.name}
-                                            </p>
-                                        )}
-                                        {record.notes && (
-                                            <p className="text-sm wrap-anywhere whitespace-pre-wrap">
-                                                {record.notes}
-                                            </p>
-                                        )}
-                                    </>
-                                ) : (
-                                    <Form
-                                        key={school_year}
-                                        action={update(student.id)}
-                                        options={{ preserveScroll: true }}
-                                        className="grid gap-3"
-                                    >
-                                        {({ errors, processing }) => (
-                                            <>
-                                                <input
-                                                    type="hidden"
-                                                    name="school_year"
-                                                    value={school_year}
-                                                />
-                                                <input
-                                                    type="hidden"
-                                                    name="status"
-                                                    value="cleared"
-                                                />
-                                                <div className="grid gap-2">
-                                                    <Label htmlFor="clearance-notes">
-                                                        Note to student
-                                                        (optional)
-                                                    </Label>
-                                                    <textarea
-                                                        id="clearance-notes"
-                                                        name="notes"
-                                                        defaultValue={
-                                                            record?.notes ?? ''
-                                                        }
-                                                        maxLength={3000}
-                                                        className="field-input min-h-20 w-full"
-                                                    />
-                                                    <InputError
-                                                        message={
-                                                            errors.notes ??
-                                                            errors.status ??
-                                                            errors.school_year
-                                                        }
-                                                    />
-                                                </div>
-                                                <Button
-                                                    type="submit"
-                                                    className="w-fit"
-                                                    disabled={
-                                                        ready !== 3 ||
-                                                        processing ||
-                                                        !record
-                                                    }
-                                                >
-                                                    <ShieldCheck className="size-4" />{' '}
-                                                    Sign off clearance
-                                                </Button>
-                                            </>
-                                        )}
-                                    </Form>
-                                )}
-                            </div>
-                        </section>
-                        <ClearanceHistory
-                            studentId={student.id}
-                            records={history}
+                    {confirmed && (record.reviewed_at || record.notes) && (
+                        <details className="basis-full border-t pt-3 text-sm">
+                            <summary className="cursor-pointer text-muted-foreground">
+                                Confirmation details
+                            </summary>
+                            {record.reviewed_at && (
+                                <p className="mt-2 text-muted-foreground">
+                                    Confirmed {dateLabel(record.reviewed_at)}
+                                    {record.reviewer &&
+                                        ' by ' + record.reviewer.name}
+                                </p>
+                            )}
+                            {record.notes && (
+                                <p className="mt-2 wrap-anywhere whitespace-pre-wrap">
+                                    {record.notes}
+                                </p>
+                            )}
+                        </details>
+                    )}
+                </header>
+                <div className="grid min-w-0 gap-3">
+                    {requirements.map((item) => (
+                        <ReviewItem
+                            key={school_year + item.component}
+                            record={record}
+                            requirement={item}
                         />
-                    </div>
+                    ))}
                 </div>
+                {record && (
+                    <AssessmentForm
+                        key={school_year}
+                        studentId={student.id}
+                        record={record}
+                        ready={ready === clearanceComponents.length}
+                    />
+                )}
             </div>
-            {editing && (
-                <StudentDialog
-                    onClose={() => setEditing(false)}
-                    student={student}
-                />
-            )}
         </>
     );
 }

@@ -1,3 +1,5 @@
+import type { ClearanceFollowUp } from '../../../mobile/src/clearance';
+
 export type ClearanceRecord = {
     id?: number;
     school_year: string;
@@ -12,6 +14,8 @@ export type ClearanceRecord = {
     documents_received?: boolean;
     xray_verified?: boolean;
     notes?: string | null;
+    student_follow_up?: ClearanceFollowUp | null;
+    student_follow_up_note?: string | null;
     reviewed_at?: string | null;
 };
 export type BookingPeriod = 'morning' | 'afternoon';
@@ -35,6 +39,7 @@ export type Student = {
     student_number: string;
     name: string;
     email?: string | null;
+    phone?: string | null;
     program: string;
     college?: string | null;
     year_level: number;

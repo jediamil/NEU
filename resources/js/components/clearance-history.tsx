@@ -1,34 +1,118 @@
-import { ArrowUpRight, ClipboardCheck } from 'lucide-react';
+import { Form } from '@inertiajs/react';
+import { ArrowUpRight, ClipboardCheck, LoaderCircle, Plus } from 'lucide-react';
 import {
     dateLabel,
     EmptyState,
+    Field,
     SectionHeading,
     StatusBadge,
 } from '@/components/clinic-ui';
 import TextLink from '@/components/text-link';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { show } from '@/routes/clearances';
+import { store } from '@/routes/students/school-years';
 import type { ClearanceRecord } from '@/types/clinic';
+
+function AddSchoolYear({
+    studentId,
+    activeSchoolYear,
+}: {
+    studentId: number;
+    activeSchoolYear: string;
+}) {
+    return (
+        <Dialog>
+            <DialogTrigger asChild>
+                <Button size="sm" variant="outline">
+                    <Plus className="size-4" />
+                    Add School Year
+                </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Add School Year</DialogTitle>
+                    <DialogDescription>
+                        Open a year for the student to submit their records.
+                    </DialogDescription>
+                </DialogHeader>
+                <Form action={store(studentId)} className="grid gap-4">
+                    {({ errors, processing }) => (
+                        <>
+                            <Field
+                                label="School year"
+                                htmlFor="new-school-year"
+                                error={errors.school_year}
+                            >
+                                <Input
+                                    id="new-school-year"
+                                    name="school_year"
+                                    placeholder={activeSchoolYear}
+                                    maxLength={9}
+                                    pattern="[0-9]{4}-[0-9]{4}"
+                                    required
+                                    aria-invalid={!!errors.school_year}
+                                />
+                            </Field>
+                            <DialogFooter>
+                                <DialogClose asChild>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={processing}
+                                    >
+                                        Cancel
+                                    </Button>
+                                </DialogClose>
+                                <Button disabled={processing}>
+                                    {processing && (
+                                        <LoaderCircle className="size-4 animate-spin" />
+                                    )}
+                                    Open school year
+                                </Button>
+                            </DialogFooter>
+                        </>
+                    )}
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}
 
 export function ClearanceHistory({
     studentId,
+    activeSchoolYear,
     records,
 }: {
     studentId: number;
+    activeSchoolYear: string;
     records: ClearanceRecord[];
 }) {
     return (
         <section className="panel min-w-0">
-            <SectionHeading
-                title="School-year clearance history"
-                description="Shows the student information saved with each record."
-            />
+            <SectionHeading title="School Year History">
+                <AddSchoolYear
+                    studentId={studentId}
+                    activeSchoolYear={activeSchoolYear}
+                />
+            </SectionHeading>
             {records.length ? (
                 <div className="@container overflow-x-auto">
                     <table className="clinic-table">
                         <thead>
                             <tr>
                                 <th scope="col" className="@lg:w-1/2">
-                                    School-year record
+                                    School year
                                 </th>
                                 <th
                                     scope="col"
@@ -46,7 +130,6 @@ export function ClearanceHistory({
                         </thead>
                         <tbody>
                             {records.map((record) => {
-                                const snapshot = record.student_snapshot;
                                 const reviewed = record.reviewed_at
                                     ? dateLabel(record.reviewed_at)
                                     : null;
@@ -70,22 +153,6 @@ export function ClearanceHistory({
                                                     aria-hidden="true"
                                                 />
                                             </TextLink>
-                                            {snapshot ? (
-                                                <>
-                                                    <p className="mt-1 wrap-anywhere">
-                                                        {snapshot.name}
-                                                    </p>
-                                                    <p className="mt-1 text-xs wrap-anywhere text-muted-foreground">
-                                                        {snapshot.program} ·
-                                                        Year{' '}
-                                                        {snapshot.year_level}
-                                                    </p>
-                                                </>
-                                            ) : (
-                                                <p className="mt-1 text-xs text-muted-foreground">
-                                                    No student information saved
-                                                </p>
-                                            )}
                                             <p className="mt-2 text-xs text-muted-foreground @lg:hidden">
                                                 {reviewed
                                                     ? `Reviewed ${reviewed}`
@@ -110,7 +177,7 @@ export function ClearanceHistory({
                 <EmptyState
                     icon={ClipboardCheck}
                     title="No school-year records yet"
-                    description="Save the first clearance record to start this student’s history."
+                    description="Add a school year to start this student’s history."
                 />
             )}
         </section>

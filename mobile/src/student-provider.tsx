@@ -12,6 +12,7 @@ import { createRealtimeClient } from '@neon/realtime/client';
 import type { SealedLiveQuery } from '@neon/realtime/client';
 import { ApiError, request, sessionStorage, REALTIME_URL } from './api';
 import type { Answers, ClearanceComponent, MedicalHistory } from './clearance';
+import { editableProfileFields } from './domain';
 import type { PrototypeState } from './domain';
 
 function useStudentStore() {
@@ -254,11 +255,16 @@ function useStudentStore() {
         }
     }
     const readClearance = useCallback(
-        (component: ClearanceComponent) =>
+        (component: ClearanceComponent, schoolYear: string) =>
             api<{
                 id: string | null;
                 payload: MedicalHistory | Answers | null;
-            }>('/api/v1/clearance/' + component),
+            }>(
+                '/api/v1/clearance/' +
+                    component +
+                    '?schoolYear=' +
+                    encodeURIComponent(schoolYear),
+            ),
         [api],
     );
 
@@ -295,6 +301,9 @@ function useStudentStore() {
                             existing.status === 'scheduled',
                     ),
             );
+            const profileChanges = editableProfileFields.filter(
+                (key) => next.profile[key] !== state.profile[key],
+            );
             if (added)
                 await api('/api/v1/visits', 'POST', {
                     date: added.date,
@@ -308,13 +317,14 @@ function useStudentStore() {
                 });
             else if (cancelled)
                 await api('/api/v1/visits/' + cancelled.id + '/cancel', 'POST');
-            else if (
-                next.profile.phone !== state.profile.phone ||
-                next.theme !== state.theme
-            )
+            else if (profileChanges.length || next.theme !== state.theme)
                 await api('/api/v1/profile', 'PATCH', {
-                    phone: next.profile.phone,
-                    theme: next.theme,
+                    ...Object.fromEntries(
+                        profileChanges.map((key) => [key, next.profile[key]]),
+                    ),
+                    ...(next.theme !== state.theme
+                        ? { theme: next.theme }
+                        : {}),
                 });
             else
                 for (const id of next.readAnnouncements.filter(

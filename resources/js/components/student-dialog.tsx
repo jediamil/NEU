@@ -28,6 +28,7 @@ export function StudentDialog({
         age: student?.age?.toString() ?? '',
         section: student?.section ?? '',
         email: student?.email ?? '',
+        phone: student?.phone ?? '',
         program: student?.program ?? 'BS Information Systems',
         college: student?.college ?? '',
         year_level: student?.year_level ?? 1,
@@ -188,22 +189,38 @@ export function StudentDialog({
                             />
                         </Field>
                     </div>
-                    <Field
-                        label="Email address (optional)"
-                        htmlFor="student-email"
-                        error={form.errors.email}
-                    >
-                        <Input
-                            id="student-email"
-                            value={form.data.email}
-                            onChange={(event) =>
-                                form.setData('email', event.target.value)
-                            }
-                            type="email"
-                            maxLength={150}
-                            placeholder="student@example.test"
-                        />
-                    </Field>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field
+                            label="Contact email (optional)"
+                            htmlFor="student-email"
+                            error={form.errors.email}
+                        >
+                            <Input
+                                id="student-email"
+                                value={form.data.email}
+                                onChange={(event) =>
+                                    form.setData('email', event.target.value)
+                                }
+                                type="email"
+                                maxLength={150}
+                            />
+                        </Field>
+                        <Field
+                            label="Contact number (optional)"
+                            htmlFor="student-phone"
+                            error={form.errors.phone}
+                        >
+                            <Input
+                                id="student-phone"
+                                value={form.data.phone}
+                                onChange={(event) =>
+                                    form.setData('phone', event.target.value)
+                                }
+                                type="tel"
+                                maxLength={25}
+                            />
+                        </Field>
+                    </div>
                     <DialogFooter className="border-t pt-4">
                         <Button
                             type="button"

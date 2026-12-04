@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ClearanceFollowUpRequest;
 use App\Http\Requests\ClearanceRequest;
+use App\Http\Requests\OpenSchoolYearRequest;
 use App\Models\Clearance;
 use App\Models\Student;
 use App\Rules\SchoolYear;
@@ -67,16 +69,56 @@ class ClearanceController extends Controller
                         'submitted_at' => $submission->created_at,
                         'reviewed_at' => $submission->reviewed_at,
                         'reviewer' => $submission->reviewer?->name,
+                        'editor' => $submission->editor?->name,
                         'review_reason' => $submission->review_reason,
                     ] : null,
                 ];
             }, array_keys(Clearance::REQUIREMENTS)),
             'school_year' => $year,
-            'history' => $student->clearances()->orderByDesc('school_year')->get(['id', 'school_year', 'student_snapshot', 'status', 'reviewed_at']),
         ])->toResponse($request);
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
+    }
+
+    public function openSchoolYear(OpenSchoolYearRequest $request, Student $student): RedirectResponse
+    {
+        $year = $request->string('school_year')->toString();
+        $pastYear = $year < config('clinic.active_school_year');
+
+        DB::transaction(function () use ($student, $year, $pastYear): void {
+            $record = $student->clearances()->lockForUpdate()->firstOrCreate(['school_year' => $year], [
+                'status' => 'pending',
+                'student_submission_open' => $pastYear,
+            ]);
+
+            if ($pastYear && $record->status !== 'cleared' && ! $record->student_submission_open) {
+                $record->update(['student_submission_open' => true]);
+            }
+        }, attempts: 3);
+
+        return to_route('clearances.show', ['student' => $student, 'school_year' => $year]);
+    }
+
+    public function updateFollowUp(ClearanceFollowUpRequest $request, Student $student): RedirectResponse
+    {
+        $year = $request->string('school_year')->toString();
+        $followUp = $request->validated('student_follow_up');
+
+        DB::transaction(function () use ($request, $student, $year, $followUp): void {
+            $record = $student->clearances()->where('school_year', $year)->lockForUpdate()->firstOrFail();
+            if ($record->status === 'cleared') {
+                throw ValidationException::withMessages(['student_follow_up' => 'Clearance for this school year has already been confirmed.']);
+            }
+
+            $record->update([
+                'student_follow_up' => $followUp,
+                'student_follow_up_note' => $followUp ? $request->validated('student_follow_up_note') : null,
+            ]);
+        }, attempts: 3);
+
+        return to_route('clearances.show', ['student' => $student, 'school_year' => $year])
+            ->with('success', $followUp ? 'Medical assessment saved.' : 'Medical assessment cleared.');
     }
 
     public function update(ClearanceRequest $request, Student $student): RedirectResponse
@@ -86,7 +128,7 @@ class ClearanceController extends Controller
         DB::transaction(function () use ($request, $student, $year): void {
             $record = $student->clearances()->where('school_year', $year)->lockForUpdate()->first();
             if (! $record) {
-                throw ValidationException::withMessages(['status' => 'Approve or verify all three items before issuing medical clearance.']);
+                throw ValidationException::withMessages(['status' => 'Verify all three items before confirming clearance.']);
             }
             if ($record->status === 'cleared') {
                 return;
@@ -95,7 +137,7 @@ class ClearanceController extends Controller
             $submissions = $record->currentSubmissions();
             foreach (array_keys(Clearance::REQUIREMENTS) as $component) {
                 if (! in_array($record->requirementStatus($component, $submissions->get($component)), ['approved', 'previously_verified'], true)) {
-                    throw ValidationException::withMessages(['status' => 'Approve or verify all three items before issuing medical clearance.']);
+                    throw ValidationException::withMessages(['status' => 'Verify all three items before confirming clearance.']);
                 }
             }
 
@@ -108,6 +150,6 @@ class ClearanceController extends Controller
         }, attempts: 3);
 
         return to_route('clearances.show', ['student' => $student, 'school_year' => $year])
-            ->with('success', $student->name.'’s '.$year.' medical clearance has been signed off.');
+            ->with('success', $student->name.'’s clearance for '.$year.' has been confirmed.');
     }
 }

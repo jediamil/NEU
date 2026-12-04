@@ -30,9 +30,19 @@ import type {
 } from '../src/clearance.ts';
 import { ACTIVE_SCHOOL_YEAR } from '../src/domain.ts';
 import { pool } from './db.ts';
+import { schoolYearAcceptsSubmissions } from '../src/clearance.ts';
 
 export const activeSchoolYear = () =>
     process.env.CLINIC_ACTIVE_SCHOOL_YEAR ?? ACTIVE_SCHOOL_YEAR;
+
+function clearanceSchoolYear(value: unknown): string {
+    const match =
+        typeof value === 'string' &&
+        /^(19\d{2}|20\d{2}|21\d{2})-(\d{4})$/.exec(value);
+    if (!match || Number(match[2]) !== Number(match[1]) + 1)
+        return invalid('Choose a valid school year.');
+    return match[0];
+}
 
 function invalid(message: string): never {
     throw new HTTPException(422, { message });
@@ -194,11 +204,13 @@ type ClearanceRow = {
     physical_exam: boolean;
     documents_received: boolean;
     xray_verified: boolean;
+    student_submission_open: boolean;
 };
 
 export async function readSubmission(
     studentId: string,
     component: ClearanceComponent,
+    requestedYear = activeSchoolYear(),
 ) {
     const result = await pool.query<{
         id: string;
@@ -208,7 +220,7 @@ export async function readSubmission(
          JOIN public.clearances c ON c.id=s.clearance_id
          WHERE c.student_id=$1 AND c.school_year=$2 AND s.component=$3
          ORDER BY s.id DESC LIMIT 1`,
-        [studentId, activeSchoolYear(), component],
+        [studentId, clearanceSchoolYear(requestedYear), component],
     );
     return result.rows[0] ?? { id: null, payload: null };
 }
@@ -218,10 +230,7 @@ export async function submitClearance(
     component: ClearanceComponent,
     data: Record<string, unknown>,
 ) {
-    if (data.schoolYear !== activeSchoolYear())
-        return conflict(
-            'The school year has changed. Refresh your clearance and try again.',
-        );
+    const schoolYear = clearanceSchoolYear(data.schoolYear);
     const { requestKey, previousId } = data;
     if (
         typeof requestKey !== 'string' ||
@@ -246,11 +255,21 @@ export async function submitClearance(
         const {
             rows: [record],
         } = await client.query<ClearanceRow>(
-            `SELECT id::text,status,physical_exam,documents_received,xray_verified
+            `SELECT id::text,status,physical_exam,documents_received,xray_verified,student_submission_open
              FROM public.clearances WHERE student_id=$1 AND school_year=$2 FOR UPDATE`,
-            [studentId, activeSchoolYear()],
+            [studentId, schoolYear],
         );
-        if (!record) return conflict('Refresh your clearance and try again.');
+        if (
+            !record ||
+            !schoolYearAcceptsSubmissions(
+                schoolYear,
+                activeSchoolYear(),
+                record.student_submission_open,
+            )
+        )
+            return conflict(
+                'The clinic has not opened this school year for submissions.',
+            );
         const {
             rows: [repeat],
         } = await client.query<{ id: string }>(

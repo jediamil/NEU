@@ -1,16 +1,35 @@
 export const clearanceComponents = [
     {
-        key: 'medical_history',
-        title: 'Medical history',
-        legacy: 'documentsReceived',
-    },
-    {
         key: 'physical_exam',
-        title: 'Physical examination',
+        title: 'Physical Examination',
         legacy: 'physicalExam',
     },
     { key: 'xray', title: 'X-ray', legacy: 'xrayVerified' },
+    {
+        key: 'medical_history',
+        title: 'Medical History',
+        legacy: 'documentsReceived',
+    },
 ] as const;
+
+export const clearanceFollowUpLabels = {
+    medical_treatment: 'For Medical Treatment',
+    medication: 'Medication Required',
+    pre_enrollment_requirements: 'Additional Requirements Needed',
+    further_evaluation: 'For Further Medical Evaluation',
+} as const;
+export type ClearanceFollowUp = keyof typeof clearanceFollowUpLabels;
+export const fitToEnroll = 'Fit to Enroll';
+
+export function schoolYearAcceptsSubmissions(
+    schoolYear: string,
+    activeYear: string,
+    openedByClinic: boolean,
+): boolean {
+    return (
+        schoolYear === activeYear || (schoolYear < activeYear && openedByClinic)
+    );
+}
 
 export type ClearanceComponent = (typeof clearanceComponents)[number]['key'];
 export type SubmissionStatus = 'submitted' | 'approved' | 'returned';
