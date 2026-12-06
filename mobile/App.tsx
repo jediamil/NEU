@@ -1555,8 +1555,32 @@ function StudentApp() {
         return (
             <>
                 <T size={29} weight="700" style={{ letterSpacing: -1.1 }}>
-                    Medical History
+                    My Medical Requirements
                 </T>
+                <T size={13} color={c.muted}>
+                    See what is missing and what the clinic has verified for{' '}
+                    {activeSchoolYear}.
+                </T>
+                {current ? (
+                    <Card>
+                        <ClearanceItems
+                            record={current}
+                            allowSubmission={current.submissionsOpen ?? true}
+                            onOpen={(component) =>
+                                setPanel({
+                                    kind: 'clearance',
+                                    id: current.id,
+                                    component,
+                                })
+                            }
+                        />
+                    </Card>
+                ) : (
+                    <Empty
+                        title="Requirements not available yet"
+                        description="Your checklist will appear when the clinic opens your school-year record."
+                    />
+                )}
                 <Section title="School Year History" />
                 {state.clearances.length === 0 && (
                     <Empty

@@ -141,3 +141,95 @@ void test('the profile endpoint only updates permitted fields for the current ac
         'contact@example.test',
     ]);
 });
+
+void test('requirement instructions belong to the authenticated student despite a different student ID in the request', async (context) => {
+    context.mock.method(
+        pool,
+        'query',
+        async (sql: string, values: unknown[]) => {
+            if (sql.includes('INSERT INTO public.students')) {
+                return {
+                    rows: [{ id: values[0] === 'account-a' ? '17' : '22' }],
+                };
+            }
+            if (sql.includes('SELECT name,student_number AS')) {
+                return {
+                    rows: [{ name: 'Student ' + values[0], theme: 'light' }],
+                };
+            }
+            if (sql.includes('FROM public.clearances c')) {
+                assert.match(sql, /WHERE c.student_id=\$1/);
+                assert.match(
+                    sql,
+                    /c.requirement_instructions AS "requirementInstructions"/,
+                );
+                return {
+                    rows: [
+                        {
+                            id: values[0],
+                            schoolYear: '2026-2027',
+                            status: 'pending',
+                            requirementInstructions: {
+                                xray:
+                                    'Private instructions for student ' +
+                                    values[0],
+                            },
+                            items: {
+                                xray: {
+                                    id: '8',
+                                    status: 'submitted',
+                                    reason: null,
+                                },
+                            },
+                            exam: null,
+                        },
+                    ],
+                };
+            }
+            return { rows: [] };
+        },
+    );
+    const app = new Hono<{
+        Variables: { user: { id: string; name: string; email: string } };
+    }>();
+    app.use('*', async (c, next) => {
+        c.set('user', {
+            id: c.req.header('Test-Account')!,
+            name: 'Student',
+            email: 'student@example.test',
+        });
+        await next();
+    });
+    app.route('/', records);
+
+    for (const [account, ownId, otherId] of [
+        ['account-a', '17', '22'],
+        ['account-b', '22', '17'],
+    ]) {
+        const response = await app.request('/state?studentId=' + otherId, {
+            headers: { 'Test-Account': account },
+        });
+
+        assert.equal(response.status, 200);
+        const state = await response.json();
+        assert.equal(state.clearances.length, 1);
+        assert.equal(state.clearances[0].id, ownId);
+        assert.equal(
+            state.clearances[0].requirementInstructions.xray,
+            'Private instructions for student ' + ownId,
+        );
+        assert.equal(state.clearances[0].items.xray.status, 'submitted');
+    }
+    const update = await app.request('/clearance/xray', {
+        method: 'PATCH',
+        headers: {
+            'Test-Account': 'account-a',
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            status: 'approved',
+            requirementInstructions: { xray: 'Forged' },
+        }),
+    });
+    assert.equal(update.status, 404);
+});

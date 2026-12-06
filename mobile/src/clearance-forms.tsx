@@ -8,28 +8,13 @@ import {
     examFields,
     maxXrayBytes,
 } from './clearance';
-import type {
-    Answers,
-    ClearanceComponent,
-    ClearanceItemStatus,
-    MedicalHistory,
-} from './clearance';
+import type { Answers, ClearanceComponent, MedicalHistory } from './clearance';
 import { Fields } from './clearance-fields';
+import { medicalRequirementChecklist } from './domain';
 import type { Clearance } from './domain';
 import { MedicalHistoryForm } from './medical-history-form';
 import { useStudent } from './student-provider';
-import { Badge, Button, Card, Sheet, T, row, useTheme } from './ui';
-
-const itemTone: Record<
-    ClearanceItemStatus,
-    'green' | 'blue' | 'amber' | 'muted'
-> = {
-    not_submitted: 'muted',
-    submitted: 'blue',
-    returned: 'amber',
-    approved: 'green',
-    previously_verified: 'green',
-};
+import { Badge, Button, Card, Icon, Sheet, T, row, useTheme } from './ui';
 
 export function ClearanceItems({
     record,
@@ -41,83 +26,141 @@ export function ClearanceItems({
     onOpen?: (component: ClearanceComponent) => void;
 }) {
     const c = useTheme();
+    const checklist = medicalRequirementChecklist(record);
+    const missingCount = checklist.filter((item) => !item.completed).length;
     return (
         <View style={{ gap: 12 }}>
-            {clearanceComponents.map(({ key, title, legacy }, index) => {
-                const item = record.items?.[key];
-                const status =
-                    item?.status ??
-                    (record[legacy] ? 'previously_verified' : 'not_submitted');
-                const editable =
-                    allowSubmission &&
-                    record.status !== 'cleared' &&
-                    (status === 'not_submitted' || status === 'returned');
-                const viewable =
-                    key !== 'xray' &&
-                    (status === 'submitted' || status === 'approved');
-                const label =
-                    status === 'returned'
-                        ? 'Edit and resubmit'
-                        : editable
-                          ? key === 'xray'
-                              ? 'Upload X-ray'
-                              : 'Fill out form'
-                          : 'View submitted form';
-                return (
-                    <View
-                        key={key}
-                        style={{
-                            gap: 8,
-                            paddingTop: index ? 12 : 0,
-                            borderTopWidth: index ? 1 : 0,
-                            borderColor: c.border,
-                        }}
-                    >
+            <View
+                accessibilityLiveRegion="polite"
+                style={{
+                    gap: 6,
+                    padding: 14,
+                    borderRadius: 14,
+                    backgroundColor: missingCount ? c.amberSoft : c.greenSoft,
+                }}
+            >
+                <View style={row}>
+                    <Icon
+                        name={
+                            missingCount
+                                ? 'list-outline'
+                                : 'checkmark-circle-outline'
+                        }
+                        color={missingCount ? c.amber : c.green}
+                    />
+                    <T weight="600" size={14} style={{ flex: 1 }}>
+                        {missingCount
+                            ? `${missingCount} ${missingCount === 1 ? 'requirement' : 'requirements'} missing`
+                            : 'All requirements completed'}
+                    </T>
+                </View>
+                <T size={12} color={c.muted}>
+                    {missingCount
+                        ? 'Requirements stay Missing until verified by clinic staff.'
+                        : record.status === 'cleared'
+                          ? 'Clinic staff have verified all your requirements.'
+                          : 'Clinic staff have verified all your requirements. Final clearance confirmation is pending.'}
+                </T>
+            </View>
+            {checklist.map(
+                ({ key, title, status, completed, instructions, reason }) => {
+                    const editable =
+                        allowSubmission &&
+                        record.status !== 'cleared' &&
+                        (status === 'not_submitted' || status === 'returned');
+                    const viewable =
+                        key !== 'xray' &&
+                        (status === 'submitted' || status === 'approved');
+                    const label =
+                        status === 'returned'
+                            ? 'Edit and resubmit'
+                            : editable
+                              ? key === 'xray'
+                                  ? 'Upload X-ray'
+                                  : 'Fill out form'
+                              : 'View submitted form';
+                    return (
                         <View
-                            style={[
-                                row,
-                                {
-                                    justifyContent: 'space-between',
-                                    flexWrap: 'wrap',
-                                },
-                            ]}
+                            key={key}
+                            style={{
+                                gap: 8,
+                                padding: 14,
+                                borderRadius: 14,
+                                borderWidth: 1,
+                                borderColor: completed ? c.border : c.amber,
+                            }}
                         >
-                            <T weight="600" size={14}>
-                                {title}
-                            </T>
-                            <Badge tone={itemTone[status]}>
-                                {clearanceItemLabels[status]}
-                            </Badge>
-                        </View>
-                        {item?.reason && (
-                            <T size={13} color={c.muted}>
-                                {item.reason}
-                            </T>
-                        )}
-                        {key === 'physical_exam' && record.exam && (
-                            <ClinicExamination exam={record.exam} />
-                        )}
-                        {key === 'medical_history' &&
-                            record.status !== 'cleared' &&
-                            record.followUp &&
-                            record.followUpNote && (
-                                <T size={13} color={c.muted}>
-                                    {record.followUpNote}
+                            <View
+                                style={[
+                                    row,
+                                    {
+                                        justifyContent: 'space-between',
+                                        flexWrap: 'wrap',
+                                    },
+                                ]}
+                            >
+                                <T weight="600" size={14} style={{ flex: 1 }}>
+                                    {title}
+                                </T>
+                                <Badge tone={completed ? 'green' : 'amber'}>
+                                    {completed ? 'Completed' : 'Missing'}
+                                </Badge>
+                            </View>
+                            {status !== 'not_submitted' && (
+                                <T
+                                    size={12}
+                                    color={
+                                        status === 'submitted'
+                                            ? c.blue
+                                            : c.muted
+                                    }
+                                >
+                                    {clearanceItemLabels[status]}
+                                    {status === 'submitted'
+                                        ? ' · Awaiting clinic verification'
+                                        : ''}
                                 </T>
                             )}
-                        {key === 'medical_history' && !!record.notes && (
-                            <T size={13} color={c.muted}>
-                                {record.notes}
-                            </T>
-                        )}
-                        {onOpen && (editable || viewable) && (
-                            <Button secondary onPress={() => onOpen(key)}>
-                                {label}
-                            </Button>
-                        )}
-                    </View>
-                );
-            })}
+                            {!completed && (
+                                <View style={{ gap: 3 }}>
+                                    <T weight="600" size={12}>
+                                        Submission instructions
+                                    </T>
+                                    <T size={13} color={c.muted}>
+                                        {instructions}
+                                    </T>
+                                </View>
+                            )}
+                            {!!reason && (
+                                <T size={13} color={c.muted}>
+                                    {reason}
+                                </T>
+                            )}
+                            {key === 'physical_exam' && record.exam && (
+                                <ClinicExamination exam={record.exam} />
+                            )}
+                            {key === 'medical_history' &&
+                                record.status !== 'cleared' &&
+                                record.followUp &&
+                                record.followUpNote && (
+                                    <T size={13} color={c.muted}>
+                                        {record.followUpNote}
+                                    </T>
+                                )}
+                            {key === 'medical_history' && !!record.notes && (
+                                <T size={13} color={c.muted}>
+                                    {record.notes}
+                                </T>
+                            )}
+                            {onOpen && (editable || viewable) && (
+                                <Button secondary onPress={() => onOpen(key)}>
+                                    {label}
+                                </Button>
+                            )}
+                        </View>
+                    );
+                },
+            )}
         </View>
     );
 }

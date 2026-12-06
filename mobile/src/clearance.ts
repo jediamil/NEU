@@ -3,12 +3,22 @@ export const clearanceComponents = [
         key: 'physical_exam',
         title: 'Physical Examination',
         legacy: 'physicalExam',
+        instructions:
+            'Complete and submit your physical examination form for clinic verification.',
     },
-    { key: 'xray', title: 'X-ray', legacy: 'xrayVerified' },
+    {
+        key: 'xray',
+        title: 'X-ray',
+        legacy: 'xrayVerified',
+        instructions:
+            'Upload a clear image of your chest X-ray for clinic verification.',
+    },
     {
         key: 'medical_history',
         title: 'Medical History',
         legacy: 'documentsReceived',
+        instructions:
+            'Complete and submit your medical history form for clinic verification.',
     },
 ] as const;
 

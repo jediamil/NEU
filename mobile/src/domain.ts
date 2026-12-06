@@ -3,7 +3,12 @@ import {
     clearanceFollowUpLabels,
     fitToEnroll,
 } from './clearance.ts';
-import type { ClearanceFollowUp, ClearanceItems } from './clearance.ts';
+import type {
+    ClearanceComponent,
+    ClearanceFollowUp,
+    ClearanceItems,
+    ClearanceItemStatus,
+} from './clearance.ts';
 
 export type Period = 'morning' | 'afternoon';
 export type BookingSlot = { date: string; period: Period };
@@ -56,6 +61,9 @@ export type Clearance = {
     reviewedAt: string | null;
     notes: string;
     items?: ClearanceItems;
+    requirementInstructions?: Partial<
+        Record<ClearanceComponent, string | null>
+    > | null;
     submissionsOpen?: boolean;
     followUp?: ClearanceFollowUp | null;
     followUpNote?: string | null;
@@ -69,6 +77,25 @@ export type Clearance = {
         physicianNotes: string;
     } | null;
 };
+
+export function medicalRequirementChecklist(record: Clearance) {
+    return clearanceComponents.map(({ key, title, legacy, instructions }) => {
+        const item = record.items?.[key];
+        const status: ClearanceItemStatus =
+            item?.status ??
+            (record[legacy] ? 'previously_verified' : 'not_submitted');
+
+        return {
+            key,
+            title,
+            status,
+            completed:
+                status === 'approved' || status === 'previously_verified',
+            instructions: record.requirementInstructions?.[key] || instructions,
+            reason: item?.reason,
+        };
+    });
+}
 
 export function clearanceOutcome(record: Clearance): string {
     if (

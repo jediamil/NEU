@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { update } from '@/routes/clearances';
 import { update as updateFollowUp } from '@/routes/clearances/follow-up';
+import { update as updateRequirement } from '@/routes/clearances/requirements';
 import { image, update as review } from '@/routes/clearances/submissions';
 import { index as studentsIndex, show as studentShow } from '@/routes/students';
 import type { ClearanceRecord, ExamData, Student } from '@/types/clinic';
@@ -45,6 +46,7 @@ import type {
 type Requirement = {
     component: ClearanceComponent;
     status: ClearanceItemStatus;
+    instructions: string | null;
     submission: {
         id: number;
         payload: MedicalHistory | Answers | null;
@@ -223,12 +225,101 @@ function ReviewForm({
     );
 }
 
+function RequirementInstructions({
+    studentId,
+    schoolYear,
+    requirement,
+}: {
+    studentId: number;
+    schoolYear: string;
+    requirement: Requirement;
+}) {
+    const form = useForm({
+        school_year: schoolYear,
+        instructions: requirement.instructions ?? '',
+    });
+    const component = clearanceComponents.find(
+        (item) => item.key === requirement.component,
+    )!;
+    const inputId = 'instructions-' + component.key;
+
+    function save(event: FormEvent) {
+        event.preventDefault();
+        form.submit(
+            updateRequirement({ student: studentId, component: component.key }),
+            {
+                preserveScroll: true,
+                onSuccess: () => form.setDefaults(),
+            },
+        );
+    }
+
+    return (
+        <details className="border-t">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-primary sm:px-5">
+                Student submission instructions
+            </summary>
+            <form onSubmit={save} className="grid gap-3 px-4 pb-4 sm:px-5">
+                <div className="grid gap-2">
+                    <Label htmlFor={inputId}>
+                        Instructions for the student
+                    </Label>
+                    <textarea
+                        id={inputId}
+                        className="field-input min-h-24 w-full"
+                        value={form.data.instructions}
+                        maxLength={1500}
+                        placeholder={component.instructions}
+                        disabled={form.processing}
+                        onChange={(event) =>
+                            form.setData('instructions', event.target.value)
+                        }
+                        aria-describedby={inputId + '-help'}
+                        aria-invalid={Boolean(form.errors.instructions)}
+                    />
+                    <p
+                        id={inputId + '-help'}
+                        className="text-xs text-muted-foreground"
+                    >
+                        Shown in My Medical Requirements for {schoolYear}. Leave
+                        blank to use the default instructions.
+                    </p>
+                    <InputError
+                        message={
+                            form.errors.instructions ?? form.errors.school_year
+                        }
+                    />
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                        type="submit"
+                        size="sm"
+                        className="w-fit"
+                        disabled={form.processing || !form.isDirty}
+                    >
+                        {form.processing ? 'Saving…' : 'Save instructions'}
+                    </Button>
+                    {form.recentlySuccessful && (
+                        <p role="status" className="text-sm text-primary">
+                            Instructions saved.
+                        </p>
+                    )}
+                </div>
+            </form>
+        </details>
+    );
+}
+
 function ReviewItem({
     requirement,
     record,
+    studentId,
+    schoolYear,
 }: {
     requirement: Requirement;
     record: ClearanceRecord | null;
+    studentId: number;
+    schoolYear: string;
 }) {
     const { component, status, submission } = requirement;
     const title = clearanceComponents.find(
@@ -266,6 +357,11 @@ function ReviewItem({
                     {clearanceItemLabels[status]}
                 </Badge>
             </div>
+            <RequirementInstructions
+                studentId={studentId}
+                schoolYear={schoolYear}
+                requirement={requirement}
+            />
             {submission?.review_reason && (
                 <p className="mx-4 mb-4 rounded-lg bg-muted px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap sm:mx-5">
                     {submission.review_reason}
@@ -604,6 +700,8 @@ export default function ClearanceRecordPage({
                             key={school_year + item.component}
                             record={record}
                             requirement={item}
+                            studentId={student.id}
+                            schoolYear={school_year}
                         />
                     ))}
                 </div>

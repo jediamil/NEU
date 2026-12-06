@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ClearanceFollowUpRequest;
 use App\Http\Requests\ClearanceRequest;
+use App\Http\Requests\ClearanceRequirementRequest;
 use App\Http\Requests\OpenSchoolYearRequest;
 use App\Models\Clearance;
 use App\Models\Student;
@@ -63,6 +64,7 @@ class ClearanceController extends Controller
                 return [
                     'component' => $component,
                     'status' => $record?->requirementStatus($component, $submission) ?? 'not_submitted',
+                    'instructions' => $record?->requirement_instructions[$component] ?? null,
                     'submission' => $submission ? [
                         'id' => $submission->id,
                         'payload' => $submission->payload,
@@ -98,6 +100,24 @@ class ClearanceController extends Controller
         }, attempts: 3);
 
         return to_route('clearances.show', ['student' => $student, 'school_year' => $year]);
+    }
+
+    public function updateRequirement(ClearanceRequirementRequest $request, Student $student, string $component): RedirectResponse
+    {
+        $year = $request->string('school_year')->toString();
+
+        DB::transaction(function () use ($request, $student, $year, $component): void {
+            $record = $student->clearances()->lockForUpdate()->firstOrCreate(['school_year' => $year], [
+                'status' => 'pending',
+                'student_snapshot' => $student->clearanceSnapshot(),
+            ]);
+            $instructions = $record->requirement_instructions ?? [];
+            $instructions[$component] = $request->validated('instructions');
+            $record->update(['requirement_instructions' => $instructions]);
+        }, attempts: 3);
+
+        return to_route('clearances.show', ['student' => $student, 'school_year' => $year])
+            ->with('success', 'Student requirement instructions saved.');
     }
 
     public function updateFollowUp(ClearanceFollowUpRequest $request, Student $student): RedirectResponse

@@ -114,7 +114,8 @@ records.get('/state', async (c) => {
             COALESCE(items.value->'medical_history'->>'status' = 'approved',c.documents_received) AS "documentsReceived",
             COALESCE(items.value->'xray'->>'status' = 'approved',c.xray_verified) AS "xrayVerified",
             c.reviewed_at::date::text AS "reviewedAt",COALESCE(c.notes,'') AS notes,c.exam_data AS exam,COALESCE(items.value,'{}'::jsonb) AS items,
-            c.student_submission_open AS "openedByClinic",c.student_follow_up AS "followUp",c.student_follow_up_note AS "followUpNote"
+            c.student_submission_open AS "openedByClinic",c.student_follow_up AS "followUp",c.student_follow_up_note AS "followUpNote",
+            c.requirement_instructions AS "requirementInstructions"
             FROM public.clearances c LEFT JOIN LATERAL (
               SELECT jsonb_object_agg(component,jsonb_build_object('id',id::text,'status',status,'reason',review_reason)) AS value
               FROM (

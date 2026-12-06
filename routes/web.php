@@ -8,6 +8,7 @@ use App\Http\Controllers\ClinicScheduleController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RealtimeController;
 use App\Http\Controllers\StudentController;
+use App\Models\Clearance;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => auth()->check() ? to_route('dashboard') : to_route('login'))->name('home');
@@ -28,6 +29,7 @@ Route::middleware(['auth', 'verified', 'can:access-portal'])->group(function ():
         Route::patch('students/{student}/password', [StudentController::class, 'resetPassword'])->middleware('throttle:5,1,student-password-reset')->name('students.password.reset');
         Route::patch('clearances/{student}', [ClearanceController::class, 'update'])->name('clearances.update');
         Route::patch('clearances/{student}/follow-up', [ClearanceController::class, 'updateFollowUp'])->name('clearances.follow-up.update');
+        Route::patch('clearances/{student}/requirements/{component}', [ClearanceController::class, 'updateRequirement'])->whereIn('component', array_keys(Clearance::REQUIREMENTS))->name('clearances.requirements.update');
         Route::patch('clearances/{clearance}/submissions/{submission}', [ClearanceSubmissionController::class, 'update'])->scopeBindings()->name('clearances.submissions.update');
         Route::post('clearances/{clearance}/submissions/{submission}/revision', [ClearanceSubmissionController::class, 'revise'])->scopeBindings()->name('clearances.submissions.revise');
         Route::get('clearances/{clearance}/submissions/{submission}/image', [ClearanceSubmissionController::class, 'image'])->scopeBindings()->name('clearances.submissions.image');
