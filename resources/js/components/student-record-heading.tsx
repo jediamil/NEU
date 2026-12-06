@@ -8,33 +8,54 @@ export function StudentRecordHeading({
     student,
     onEdit,
     actions,
-    children,
 }: {
-    student: Pick<Student, 'name' | 'student_number'>;
+    student: Pick<
+        Student,
+        'name' | 'student_number' | 'program' | 'year_level'
+    >;
     onEdit: () => void;
     actions?: ReactNode;
-    children?: ReactNode;
 }) {
     return (
         <section
-            className="panel @container flex min-w-0 flex-col"
-            aria-labelledby="student-information-heading"
+            className="panel relative"
+            aria-labelledby="student-profile-heading"
         >
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
-                <div className="flex min-w-0 flex-[1_1_13rem] items-center gap-3">
+            <div
+                className="absolute inset-y-0 left-0 w-1 bg-primary"
+                aria-hidden="true"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-5 bg-primary/3 px-6 py-6 sm:px-8 sm:py-7">
+                <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-4">
                     <StudentAvatar
                         name={student.name}
-                        className="size-11 rounded-xl text-sm"
+                        className="size-14 rounded-2xl border border-primary/10 bg-primary/10 text-lg text-primary sm:size-16"
                     />
                     <div className="min-w-0">
+                        <p className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                            Student profile
+                        </p>
                         <h1
-                            id="student-information-heading"
-                            className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl"
+                            id="student-profile-heading"
+                            className="text-xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-3xl"
                         >
-                            Student Information
+                            {student.name}
                         </h1>
-                        <p className="mt-1 text-sm wrap-anywhere text-muted-foreground">
-                            Student no. {student.student_number}
+                        <p className="mt-2 text-sm wrap-anywhere text-muted-foreground">
+                            Student no.{' '}
+                            <span className="font-mono">
+                                {student.student_number}
+                            </span>
+                        </p>
+                        <p className="mt-1.5 text-sm wrap-anywhere text-muted-foreground">
+                            {student.program}{' '}
+                            <span
+                                className="px-1 text-border"
+                                aria-hidden="true"
+                            >
+                                /
+                            </span>{' '}
+                            Year {student.year_level}
                         </p>
                     </div>
                 </div>
@@ -46,7 +67,6 @@ export function StudentRecordHeading({
                     {actions}
                 </div>
             </div>
-            {children}
         </section>
     );
 }

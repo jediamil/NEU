@@ -27,6 +27,7 @@ import { index as announcementIndex } from '@/routes/announcements';
 import { index as appointmentIndex } from '@/routes/appointments';
 import { index as clearanceIndex } from '@/routes/clearances';
 import { index as scheduleIndex } from '@/routes/schedules';
+import { index as studentsIndex } from '@/routes/students';
 import type { Announcement, Appointment } from '@/types/clinic';
 
 type Props = {
@@ -394,8 +395,16 @@ export default function Dashboard({
                                 variant="outline"
                                 className="mt-5 w-full text-xs"
                             >
-                                <Link href={clearanceIndex()}>
-                                    View medical clearances
+                                <Link
+                                    href={
+                                        clinic
+                                            ? studentsIndex()
+                                            : clearanceIndex()
+                                    }
+                                >
+                                    {clinic
+                                        ? 'View student records'
+                                        : 'View medical clearances'}
                                     <ArrowRight className="size-3.5" />
                                 </Link>
                             </Button>

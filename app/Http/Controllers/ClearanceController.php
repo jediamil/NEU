@@ -19,10 +19,14 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class ClearanceController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
         $filters = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'in:pending,incomplete,cleared'], 'school_year' => ['nullable', new SchoolYear]]);
         $filters['school_year'] = $filters['school_year'] ?? config('clinic.active_school_year');
+        if ($request->user()?->role === 'clinic') {
+            return to_route('students.index', $filters);
+        }
+
         $year = $filters['school_year'];
         $students = Student::query()->select(['id', 'student_number', 'name', 'program', 'year_level'])
             ->with(['clearances' => fn ($query) => $query->where('school_year', $year)->select(['id', 'student_id', 'school_year', 'status', 'reviewed_at'])])

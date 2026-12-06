@@ -10,7 +10,7 @@ import {
     Search,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -249,13 +249,18 @@ export function SearchFilters({
     url,
     filters,
     placeholder = 'Search records...',
+    searchLabel,
+    className,
     children,
 }: {
     url: string;
     filters: Record<string, string | undefined>;
     placeholder?: string;
+    searchLabel?: string;
+    className?: string;
     children?: ReactNode;
 }) {
+    const searchInputId = useId();
     const [search, setSearch] = useState(filters.search ?? '');
     const [processing, setProcessing] = useState<'search' | 'clear' | null>(
         null,
@@ -282,18 +287,27 @@ export function SearchFilters({
             role="search"
             aria-label="Search and filter records"
             aria-busy={processing !== null}
-            className="flex flex-wrap items-center gap-3 border-b border-border p-4"
+            className={cn(
+                'flex flex-wrap items-center gap-3 border-b border-border p-4',
+                className,
+            )}
         >
-            <div className="relative w-full sm:min-w-48 sm:flex-1">
-                <Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
-                <Input
-                    name="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={placeholder}
-                    aria-label={placeholder}
-                    className="h-10 bg-background pl-10"
-                />
+            <div className="grid w-full gap-2 sm:min-w-48 sm:flex-1">
+                {searchLabel && (
+                    <Label htmlFor={searchInputId}>{searchLabel}</Label>
+                )}
+                <div className="relative">
+                    <Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
+                    <Input
+                        id={searchInputId}
+                        name="search"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder={placeholder}
+                        aria-label={searchLabel ?? placeholder}
+                        className="h-10 bg-background pl-10"
+                    />
+                </div>
             </div>
             {children}
             <Button

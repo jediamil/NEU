@@ -236,8 +236,8 @@ test('clearance lookup and dashboard use the selected or active year instead of 
     Clearance::factory()->for($student)->create(['school_year' => '2025-2026', 'status' => 'cleared']);
     $this->actingAs(User::factory()->create());
 
-    $this->get(route('clearances.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('counts.pending', 1)->where('counts.cleared', 0)->where('students.data.0.clearance', null));
-    $this->get(route('clearances.index', ['school_year' => '2025-2026', 'status' => 'cleared']))->assertOk()->assertInertia(fn (Assert $page) => $page->where('counts.cleared', 1)->has('students.data', 1));
+    $this->get(route('students.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('counts.pending', 1)->where('counts.cleared', 0)->where('students.data.0.clearance', null));
+    $this->get(route('students.index', ['school_year' => '2025-2026', 'status' => 'cleared']))->assertOk()->assertInertia(fn (Assert $page) => $page->where('counts.cleared', 1)->has('students.data', 1));
     $this->get(route('dashboard'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('stats.cleared', 0)->where('stats.pending_clearances', 1));
 });
 

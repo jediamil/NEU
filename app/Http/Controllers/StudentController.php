@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Actions\ResetStudentPassword;
 use App\Http\Requests\ResetStudentPasswordRequest;
 use App\Http\Requests\StudentRequest;
+use App\Models\Clearance;
 use App\Models\Student;
+use App\Rules\SchoolYear;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,12 +18,29 @@ class StudentController extends Controller
 {
     public function index(Request $request): Response
     {
-        $search = mb_substr($request->string('search')->toString(), 0, 100);
-        $students = Student::query()->with('clearance')
-            ->when($search, fn ($query) => $query->where(fn ($query) => $query->where('name', 'like', '%'.$search.'%')->orWhere('student_number', 'like', '%'.$search.'%')->orWhere('program', 'like', '%'.$search.'%')))
-            ->orderBy('name')->paginate(12)->withQueryString();
+        $filters = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'in:pending,incomplete,cleared'], 'school_year' => ['nullable', new SchoolYear]]);
+        $filters['school_year'] = $filters['school_year'] ?? config('clinic.active_school_year');
+        $year = $filters['school_year'];
+        $students = Student::query()
+            ->with(['clearances' => fn ($query) => $query->where('school_year', $year)->select(['id', 'student_id', 'school_year', 'status', 'reviewed_at'])])
+            ->when($filters['search'] ?? null, fn ($query, $search) => $query->where(fn ($query) => $query->where('name', 'like', '%'.$search.'%')->orWhere('student_number', 'like', '%'.$search.'%')->orWhere('program', 'like', '%'.$search.'%')))
+            ->when($filters['status'] ?? null, function ($query, $status) use ($year): void {
+                if ($status === 'pending') {
+                    $query->whereDoesntHave('clearances', fn ($query) => $query->where('school_year', $year)->where('status', '!=', 'pending'));
+                } else {
+                    $query->whereHas('clearances', fn ($query) => $query->where('school_year', $year)->where('status', $status));
+                }
+            })->orderBy('name')->paginate(12)->withQueryString()
+            ->through(function (Student $student): Student {
+                $student->setRelation('clearance', $student->clearances->first());
 
-        return Inertia::render('students/index', ['students' => $students, 'filters' => ['search' => $search], 'total' => $search === '' ? $students->total() : Student::query()->count()]);
+                return $student->unsetRelation('clearances');
+            });
+
+        return Inertia::render('students/index', [
+            'students' => $students, 'filters' => $filters,
+            'counts' => Clearance::statusCountsForYear($year),
+        ]);
     }
 
     public function show(Student $student, ResetStudentPassword $passwordReset): Response

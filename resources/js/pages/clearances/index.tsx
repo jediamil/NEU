@@ -1,4 +1,4 @@
-import { Head, Link, setLayoutProps, usePage } from '@inertiajs/react';
+import { Head, setLayoutProps, usePage } from '@inertiajs/react';
 import { ClipboardCheck, LockKeyhole, Search, ShieldCheck } from 'lucide-react';
 import {
     dateLabel,
@@ -10,10 +10,9 @@ import {
     StatusBadge,
     StudentAvatar,
 } from '@/components/clinic-ui';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import InputError from '@/components/input-error';
-import { index, show } from '@/routes/clearances';
+import { index } from '@/routes/clearances';
 import type { Paginated, Student } from '@/types/clinic';
 
 export default function Clearances({
@@ -30,9 +29,8 @@ export default function Clearances({
         cleared: number;
     };
 }) {
-    const { auth, errors } = usePage().props;
-    const clinic = auth.user.role === 'clinic';
-    const title = clinic ? 'Medical History' : 'Medical clearances';
+    const { errors } = usePage().props;
+    const title = 'Medical clearances';
     setLayoutProps({ breadcrumbs: [{ title, href: index() }] });
     return (
         <>
@@ -40,18 +38,12 @@ export default function Clearances({
             <div className="clinic-page">
                 <PageHeading
                     title={title}
-                    description={
-                        clinic
-                            ? 'Review student submissions and sign off medical clearance for enrollment.'
-                            : 'Look up student medical clearance status for enrollment verification.'
-                    }
+                    description="Look up student medical clearance status for enrollment verification."
                 >
-                    {!clinic && (
-                        <span className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground">
-                            <LockKeyhole className="size-3.5" />
-                            Registrar · Read-only
-                        </span>
-                    )}
+                    <span className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground">
+                        <LockKeyhole className="size-3.5" />
+                        Registrar · Read-only
+                    </span>
                 </PageHeading>
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <StatCard
@@ -123,13 +115,6 @@ export default function Clearances({
                                         <th>Degree program</th>
                                         <th>Clearance status</th>
                                         <th>Signed off</th>
-                                        {clinic && (
-                                            <th>
-                                                <span className="sr-only">
-                                                    Review
-                                                </span>
-                                            </th>
-                                        )}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -176,30 +161,6 @@ export default function Clearances({
                                                       )
                                                     : 'Not yet reviewed'}
                                             </td>
-                                            {clinic && (
-                                                <td>
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        asChild
-                                                        className="h-8 text-[11px]"
-                                                    >
-                                                        <Link
-                                                            href={show(
-                                                                student.id,
-                                                                {
-                                                                    query: {
-                                                                        school_year:
-                                                                            filters.school_year,
-                                                                    },
-                                                                },
-                                                            )}
-                                                        >
-                                                            Open record
-                                                        </Link>
-                                                    </Button>
-                                                </td>
-                                            )}
                                         </tr>
                                     ))}
                                 </tbody>

@@ -1,13 +1,17 @@
-import { Form } from '@inertiajs/react';
-import { ArrowUpRight, ClipboardCheck, LoaderCircle, Plus } from 'lucide-react';
+import { Form, Link } from '@inertiajs/react';
+import {
+    ArrowRight,
+    CalendarDays,
+    ClipboardCheck,
+    LoaderCircle,
+    Plus,
+} from 'lucide-react';
 import {
     dateLabel,
     EmptyState,
     Field,
-    SectionHeading,
     StatusBadge,
 } from '@/components/clinic-ui';
-import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -36,12 +40,12 @@ function AddSchoolYear({
             <DialogTrigger asChild>
                 <Button size="sm" variant="outline">
                     <Plus className="size-4" />
-                    Add School Year
+                    Add school year
                 </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Add School Year</DialogTitle>
+                    <DialogTitle>Add school year</DialogTitle>
                     <DialogDescription>
                         Open a year for the student to submit their records.
                     </DialogDescription>
@@ -99,79 +103,77 @@ export function ClearanceHistory({
     records: ClearanceRecord[];
 }) {
     return (
-        <section className="panel min-w-0">
-            <SectionHeading title="School Year History">
+        <section
+            className="panel min-w-0"
+            aria-labelledby="medical-history-heading"
+        >
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b px-5 py-4 sm:px-6">
+                <div>
+                    <h2
+                        id="medical-history-heading"
+                        className="text-base font-semibold"
+                    >
+                        Medical records by school year
+                    </h2>
+                    <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+                        View submissions and clearance reviews for each school
+                        year.
+                    </p>
+                </div>
                 <AddSchoolYear
                     studentId={studentId}
                     activeSchoolYear={activeSchoolYear}
                 />
-            </SectionHeading>
+            </div>
             {records.length ? (
-                <div className="@container overflow-x-auto">
-                    <table className="clinic-table">
-                        <thead>
-                            <tr>
-                                <th scope="col" className="@lg:w-1/2">
-                                    School year
-                                </th>
-                                <th
-                                    scope="col"
-                                    className="hidden @lg:table-cell"
-                                >
-                                    Last reviewed
-                                </th>
-                                <th
-                                    scope="col"
-                                    className="w-px text-right @lg:w-36 @lg:text-left"
-                                >
-                                    Status
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {records.map((record) => {
-                                const reviewed = record.reviewed_at
-                                    ? dateLabel(record.reviewed_at)
-                                    : null;
-
-                                return (
-                                    <tr key={record.id}>
-                                        <td>
-                                            <TextLink
-                                                href={show(studentId, {
-                                                    query: {
-                                                        school_year:
-                                                            record.school_year,
-                                                    },
-                                                })}
-                                                className="inline-flex items-center gap-1.5 font-semibold text-primary"
-                                                aria-label={`Open ${record.school_year} medical record`}
-                                            >
-                                                {record.school_year}
-                                                <ArrowUpRight
-                                                    className="size-3.5 shrink-0"
-                                                    aria-hidden="true"
-                                                />
-                                            </TextLink>
-                                            <p className="mt-2 text-xs text-muted-foreground @lg:hidden">
-                                                {reviewed
-                                                    ? `Reviewed ${reviewed}`
-                                                    : 'Not yet reviewed'}
-                                            </p>
-                                        </td>
-                                        <td className="hidden text-sm @lg:table-cell">
-                                            {reviewed ?? 'Not yet reviewed'}
-                                        </td>
-                                        <td className="text-right align-top @lg:text-left @lg:align-middle">
-                                            <StatusBadge
-                                                status={record.status}
-                                            />
-                                        </td>
-                                    </tr>
-                                );
+                <div className="divide-y">
+                    {records.map((record) => (
+                        <Link
+                            key={record.id}
+                            href={show(studentId, {
+                                query: { school_year: record.school_year },
                             })}
-                        </tbody>
-                    </table>
+                            className="group flex flex-wrap items-center justify-between gap-4 px-5 py-5 transition-colors hover:bg-primary/4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6"
+                            aria-label={`View medical record for school year ${record.school_year}`}
+                        >
+                            <div className="flex items-center gap-3">
+                                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border bg-muted/30 text-muted-foreground transition-colors group-hover:border-primary/15 group-hover:bg-primary/5 group-hover:text-primary">
+                                    <CalendarDays
+                                        className="size-5"
+                                        aria-hidden="true"
+                                    />
+                                </span>
+                                <div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h3 className="font-semibold text-primary">
+                                            {record.school_year}
+                                        </h3>
+                                        {record.school_year ===
+                                            activeSchoolYear && (
+                                            <span className="rounded border border-primary/15 bg-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                                                Current year
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="mt-1.5 text-xs text-muted-foreground">
+                                        {record.reviewed_at
+                                            ? `Last reviewed ${dateLabel(record.reviewed_at)}`
+                                            : 'Not yet reviewed'}
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-4">
+                                <StatusBadge status={record.status} />
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+                                    View record{' '}
+                                    <ArrowRight
+                                        className="size-3.5 transition-transform group-hover:translate-x-0.5"
+                                        aria-hidden="true"
+                                    />
+                                </span>
+                            </div>
+                        </Link>
+                    ))}
                 </div>
             ) : (
                 <EmptyState

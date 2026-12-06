@@ -3,7 +3,6 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     CalendarDays,
     CalendarRange,
-    ClipboardCheck,
     LayoutGrid,
     Megaphone,
     ShieldCheck,
@@ -44,11 +43,6 @@ export function AppSidebar() {
                   icon: CalendarDays,
               },
               { title: 'Student records', href: students(), icon: Users },
-              {
-                  title: 'Medical History',
-                  href: clearances(),
-                  icon: ClipboardCheck,
-              },
               {
                   title: 'Clinic schedule',
                   href: schedules(),

@@ -3,15 +3,25 @@ import {
     ArrowLeft,
     ArrowUpRight,
     ChevronDown,
+    ClipboardList,
+    MessageSquareText,
+    ScanLine,
     ShieldCheck,
+    Stethoscope,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { ClearanceSubmissionEditor } from '@/components/clearance-submission-editor';
-import { dateLabel, Field, StatusBadge } from '@/components/clinic-ui';
+import {
+    dateLabel,
+    Field,
+    StatusBadge,
+    StudentAvatar,
+} from '@/components/clinic-ui';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { update } from '@/routes/clearances';
 import { update as updateFollowUp } from '@/routes/clearances/follow-up';
 import { update as updateRequirement } from '@/routes/clearances/requirements';
@@ -255,9 +265,19 @@ function RequirementInstructions({
     }
 
     return (
-        <details className="border-t">
-            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-primary sm:px-5">
-                Student submission instructions
+        <details className="group/instructions border-t border-border/60 bg-muted/15">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-xs font-medium text-muted-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5 [&::-webkit-details-marker]:hidden">
+                <span className="flex items-center gap-2">
+                    <MessageSquareText
+                        className="size-3.5 shrink-0"
+                        aria-hidden
+                    />
+                    Student instructions
+                </span>
+                <ChevronDown
+                    className="size-3.5 shrink-0 transition-transform group-open/instructions:rotate-180"
+                    aria-hidden
+                />
             </summary>
             <form onSubmit={save} className="grid gap-3 px-4 pb-4 sm:px-5">
                 <div className="grid gap-2">
@@ -325,37 +345,67 @@ function ReviewItem({
     const title = clearanceComponents.find(
         (item) => item.key === component,
     )?.title;
+    const verified = status === 'approved' || status === 'previously_verified';
+    const Icon = {
+        physical_exam: Stethoscope,
+        xray: ScanLine,
+        medical_history: ClipboardList,
+    }[component];
     const canReview = status === 'submitted' && record?.status !== 'cleared';
     const imageUrl =
         component === 'xray' && submission && record?.id
             ? image.url({ clearance: record.id, submission: submission.id })
             : null;
     return (
-        <section className="panel min-w-0">
-            <div className="flex flex-wrap items-start justify-between gap-2 px-4 py-4 sm:px-5">
-                <div className="min-w-0">
-                    <h2 className="font-semibold">{title}</h2>
-                    {submission && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                            {submission.editor
-                                ? 'Edited by ' + submission.editor + ' · '
-                                : 'Submitted '}
-                            {dateLabel(submission.submitted_at)}
-                            {submission.reviewer &&
-                                ' · Reviewed by ' + submission.reviewer}
-                        </p>
+        <section
+            className="min-w-0"
+            aria-labelledby={'requirement-' + component}
+        >
+            <div className="flex items-start gap-3 px-4 py-5 sm:px-5">
+                <span
+                    className={cn(
+                        'flex size-10 shrink-0 items-center justify-center rounded-xl',
+                        verified
+                            ? 'bg-primary/8 text-primary'
+                            : 'bg-muted text-muted-foreground',
                     )}
-                </div>
-                <Badge
-                    variant={
-                        status === 'approved' ||
-                        status === 'previously_verified'
-                            ? 'secondary'
-                            : 'outline'
-                    }
                 >
-                    {clearanceItemLabels[status]}
-                </Badge>
+                    <Icon className="size-5" strokeWidth={1.7} aria-hidden />
+                </span>
+                <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                    <div className="min-w-0 flex-[1_1_10rem]">
+                        <h3
+                            id={'requirement-' + component}
+                            className="text-sm font-semibold"
+                        >
+                            {title}
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+                            {submission ? (
+                                <>
+                                    {submission.editor
+                                        ? 'Edited by ' +
+                                          submission.editor +
+                                          ' · '
+                                        : 'Submitted '}
+                                    {dateLabel(submission.submitted_at)}
+                                    {submission.reviewer &&
+                                        ' · Reviewed by ' + submission.reviewer}
+                                </>
+                            ) : verified ? (
+                                'Verified clinic record'
+                            ) : (
+                                'Awaiting student submission'
+                            )}
+                        </p>
+                    </div>
+                    <Badge
+                        variant={verified ? 'secondary' : 'outline'}
+                        className="shrink-0"
+                    >
+                        {clearanceItemLabels[status]}
+                    </Badge>
+                </div>
             </div>
             <RequirementInstructions
                 studentId={studentId}
@@ -368,13 +418,13 @@ function ReviewItem({
                 </p>
             )}
             {submission && (
-                <details className="group border-t">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-primary sm:px-5">
+                <details className="group/submission border-t border-border/60">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5 [&::-webkit-details-marker]:hidden">
                         {component === 'xray'
                             ? 'View X-ray'
                             : 'View submitted answers'}
                         <ChevronDown
-                            className="size-4 group-open:rotate-180"
+                            className="size-4 shrink-0 transition-transform group-open/submission:rotate-180"
                             aria-hidden
                         />
                     </summary>
@@ -477,9 +527,13 @@ function ExistingExam({ exam }: { exam: ExamData }) {
             ]),
     );
     return (
-        <details className="border-t">
-            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-primary sm:px-5">
+        <details className="group/exam border-t border-border/60">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-xs font-medium text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5 [&::-webkit-details-marker]:hidden">
                 Existing clinic examination
+                <ChevronDown
+                    className="size-3.5 shrink-0 transition-transform group-open/exam:rotate-180"
+                    aria-hidden
+                />
             </summary>
             <div className="px-4 pb-4 sm:px-5">
                 <AnswerList
@@ -548,8 +602,68 @@ function AssessmentForm({
     }
 
     return (
-        <form onSubmit={submit} className="grid gap-4 border-t pt-4">
-            <div className="max-w-xl">
+        <form
+            onSubmit={submit}
+            className="panel"
+            aria-labelledby="clearance-confirmation-heading"
+        >
+            <div className="flex items-center gap-3 border-b bg-muted/20 px-5 py-4">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
+                    <ShieldCheck className="size-[18px]" aria-hidden />
+                </span>
+                <div>
+                    <h2
+                        id="clearance-confirmation-heading"
+                        className="text-sm font-semibold"
+                    >
+                        Medical assessment
+                    </h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                        Final clearance confirmation
+                    </p>
+                </div>
+            </div>
+            <div className="grid gap-5 p-5">
+                <div className="grid gap-2.5">
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                        <span className="font-medium text-muted-foreground">
+                            Requirements verified
+                        </span>
+                        <span className="font-semibold tabular-nums">
+                            {verifiedCount} of {clearanceComponents.length}
+                        </span>
+                    </div>
+                    <div
+                        role="progressbar"
+                        aria-label="Requirements verified"
+                        aria-valuenow={verifiedCount}
+                        aria-valuemin={0}
+                        aria-valuemax={clearanceComponents.length}
+                        className="h-1.5 overflow-hidden rounded-full bg-muted"
+                    >
+                        <div
+                            className="h-full rounded-full bg-primary transition-all"
+                            style={{
+                                width: `${(verifiedCount / clearanceComponents.length) * 100}%`,
+                            }}
+                        />
+                    </div>
+                    {!ready && (
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                            Verify every requirement before confirming
+                            clearance.
+                        </p>
+                    )}
+                </div>
+                {confirmed && record.reviewed_at && (
+                    <div className="rounded-lg border border-primary/10 bg-primary/5 px-3 py-3 text-xs leading-relaxed text-primary">
+                        <p className="font-semibold">Clearance confirmed</p>
+                        <p className="mt-0.5 wrap-anywhere">
+                            {dateLabel(record.reviewed_at)}
+                            {record.reviewer && ' · ' + record.reviewer.name}
+                        </p>
+                    </div>
+                )}
                 <Field
                     label="Medical Assessment Status"
                     htmlFor="medical-assessment-status"
@@ -578,46 +692,22 @@ function AssessmentForm({
                         )}
                     </select>
                 </Field>
-            </div>
-            <section
-                className="panel grid gap-3 px-4 py-4 sm:px-5"
-                aria-labelledby="clearance-confirmation-heading"
-            >
-                <div className="grid gap-1">
-                    <h2
-                        id="clearance-confirmation-heading"
-                        className="text-sm font-semibold"
-                    >
-                        Final Clearance Confirmation
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                        {verifiedCount} of {clearanceComponents.length}{' '}
-                        requirements verified
-                    </p>
-                    {confirmed && record.reviewed_at && (
-                        <p className="text-sm text-muted-foreground">
-                            Confirmed {dateLabel(record.reviewed_at)}
-                            {record.reviewer && ' by ' + record.reviewer.name}
-                        </p>
-                    )}
-                </div>
-                <div className="max-w-xl">
-                    <Field
-                        label="Note to student (optional)"
-                        htmlFor="clearance-confirmation-note"
-                    >
-                        <textarea
-                            id="clearance-confirmation-note"
-                            className="field-input min-h-20 w-full"
-                            maxLength={confirming ? 3000 : 1500}
-                            value={form.data[noteField]}
-                            onChange={(event) =>
-                                form.setData(noteField, event.target.value)
-                            }
-                            disabled={form.processing || !outcome}
-                        />
-                    </Field>
-                </div>
+                <Field
+                    label="Note to student (optional)"
+                    htmlFor="clearance-confirmation-note"
+                >
+                    <textarea
+                        id="clearance-confirmation-note"
+                        className="field-input min-h-28 w-full resize-y"
+                        placeholder="Add guidance or remarks for the student."
+                        maxLength={confirming ? 3000 : 1500}
+                        value={form.data[noteField]}
+                        onChange={(event) =>
+                            form.setData(noteField, event.target.value)
+                        }
+                        disabled={form.processing || !outcome}
+                    />
+                </Field>
                 {confirmed && outcome && !confirming && (
                     <p className="text-sm text-muted-foreground">
                         Saving a follow-up assessment changes this school year’s
@@ -627,13 +717,17 @@ function AssessmentForm({
                 <InputError message={Object.values(form.errors)[0]} />
                 <Button
                     type="submit"
-                    className="w-fit"
+                    className="w-full"
                     disabled={form.processing || !canSave}
                 >
                     {confirming && <ShieldCheck className="size-4" />}
-                    {form.processing ? 'Saving…' : actionLabel}
+                    {form.processing
+                        ? 'Saving…'
+                        : confirmed && confirming && !form.isDirty
+                          ? 'Clearance confirmed'
+                          : actionLabel}
                 </Button>
-            </section>
+            </div>
         </form>
     );
 }
@@ -666,7 +760,7 @@ export default function ClearanceRecordPage({
     return (
         <>
             <Head title={'School year ' + school_year + ' · ' + student.name} />
-            <div className="clinic-page gap-5">
+            <div className="clinic-page @container gap-5">
                 <Link
                     href={profile}
                     className="flex w-fit items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary"
@@ -674,16 +768,35 @@ export default function ClearanceRecordPage({
                     <ArrowLeft className="size-4" />
                     Back to student profile
                 </Link>
-                <header className="panel flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-5">
-                    <div className="min-w-0">
-                        <h1 className="text-xl font-semibold sm:text-2xl">
-                            School year {school_year}
-                        </h1>
-                        <p className="mt-1 text-sm wrap-anywhere text-muted-foreground">
-                            {student.name}
-                        </p>
+                <header className="panel flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+                    <div className="flex min-w-0 flex-[1_1_20rem] items-center gap-4">
+                        <StudentAvatar
+                            name={student.name}
+                            className="size-12 shrink-0 rounded-xl text-base"
+                        />
+                        <div className="min-w-0">
+                            <p className="mb-1 text-[11px] font-semibold tracking-wider text-primary uppercase">
+                                Medical clearance
+                            </p>
+                            <h1 className="text-xl font-semibold tracking-tight wrap-anywhere sm:text-2xl">
+                                {student.name}
+                            </h1>
+                            <div className="mt-1.5 grid gap-1 text-xs text-muted-foreground sm:flex sm:flex-wrap sm:items-center sm:gap-x-3">
+                                <span className="inline-flex items-center gap-2">
+                                    {student.student_number}
+                                    <span aria-hidden>·</span>
+                                    Year {student.year_level}
+                                </span>
+                                <span className="wrap-anywhere sm:border-l sm:pl-3">
+                                    {student.program}
+                                </span>
+                            </div>
+                        </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline" className="font-normal">
+                            School year {school_year}
+                        </Badge>
                         {confirmed ? (
                             <Badge variant="secondary">
                                 <ShieldCheck className="size-3.5" />
@@ -694,31 +807,63 @@ export default function ClearanceRecordPage({
                         )}
                     </div>
                 </header>
-                <div className="grid min-w-0 gap-3">
-                    {requirements.map((item) => (
-                        <ReviewItem
-                            key={school_year + item.component}
-                            record={record}
-                            requirement={item}
-                            studentId={student.id}
-                            schoolYear={school_year}
-                        />
-                    ))}
+                <div
+                    className={cn(
+                        'grid min-w-0 items-start gap-5',
+                        record &&
+                            '@3xl:grid-cols-[minmax(0,1fr)_320px] @5xl:grid-cols-[minmax(0,1fr)_360px]',
+                    )}
+                >
+                    <section
+                        className="grid min-w-0 gap-3"
+                        aria-labelledby="medical-requirements-heading"
+                    >
+                        <div className="grid gap-1">
+                            <div className="flex items-center justify-between gap-3">
+                                <h2
+                                    id="medical-requirements-heading"
+                                    className="text-base font-semibold"
+                                >
+                                    Medical requirements
+                                </h2>
+                                <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                                    {requirements.length} requirements
+                                </span>
+                            </div>
+                            <p className="text-xs leading-relaxed text-muted-foreground">
+                                Review submissions and manage student
+                                instructions.
+                            </p>
+                        </div>
+                        <div className="panel divide-y divide-border">
+                            {requirements.map((item) => (
+                                <ReviewItem
+                                    key={school_year + item.component}
+                                    record={record}
+                                    requirement={item}
+                                    studentId={student.id}
+                                    schoolYear={school_year}
+                                />
+                            ))}
+                        </div>
+                    </section>
+                    {record && (
+                        <aside className="min-w-0 @3xl:sticky @3xl:top-6">
+                            <AssessmentForm
+                                key={[
+                                    student.id,
+                                    school_year,
+                                    record.status,
+                                    record.student_follow_up,
+                                    record.updated_at,
+                                ].join(':')}
+                                studentId={student.id}
+                                record={record}
+                                verifiedCount={verifiedCount}
+                            />
+                        </aside>
+                    )}
                 </div>
-                {record && (
-                    <AssessmentForm
-                        key={[
-                            student.id,
-                            school_year,
-                            record.status,
-                            record.student_follow_up,
-                            record.updated_at,
-                        ].join(':')}
-                        studentId={student.id}
-                        record={record}
-                        verifiedCount={verifiedCount}
-                    />
-                )}
             </div>
         </>
     );
