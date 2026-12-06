@@ -72,7 +72,9 @@ export default function ResetPassword() {
             setSeconds(60);
             setStep('reset');
         } catch (cause) {
-            setError(cause instanceof Error ? cause.message : 'Please try again.');
+            setError(
+                cause instanceof Error ? cause.message : 'Please try again.',
+            );
         } finally {
             working.current = false;
             setBusy(false);
@@ -113,7 +115,9 @@ export default function ResetPassword() {
             setResendAt(0);
             setStep('success');
         } catch (cause) {
-            setError(cause instanceof Error ? cause.message : 'Please try again.');
+            setError(
+                cause instanceof Error ? cause.message : 'Please try again.',
+            );
         } finally {
             working.current = false;
             setBusy(false);
@@ -142,13 +146,19 @@ export default function ResetPassword() {
                 >
                     <View style={row}>
                         <Icon name="heart-outline" size={30} />
-                        <T size={19} weight="700">NEU Health</T>
+                        <T size={19} weight="700">
+                            NEU Health
+                        </T>
                     </View>
                     <Badge>STUDENT ACCOUNT RECOVERY</Badge>
                     <Card>
                         <View style={{ gap: 16 }}>
                             <Icon
-                                name={step === 'success' ? 'checkmark-circle-outline' : 'lock-closed-outline'}
+                                name={
+                                    step === 'success'
+                                        ? 'checkmark-circle-outline'
+                                        : 'lock-closed-outline'
+                                }
                                 size={34}
                             />
                             <T size={26} weight="700">
@@ -177,7 +187,9 @@ export default function ResetPassword() {
                                     maxLength={254}
                                     editable={!busy}
                                     returnKeyType="send"
-                                    onSubmitEditing={() => { void sendCode(); }}
+                                    onSubmitEditing={() => {
+                                        void sendCode();
+                                    }}
                                 />
                             )}
                             {step === 'reset' && (
@@ -185,7 +197,13 @@ export default function ResetPassword() {
                                     <Field
                                         label="Email verification code"
                                         value={otp}
-                                        onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))}
+                                        onChangeText={(value) =>
+                                            setOtp(
+                                                value
+                                                    .replace(/\D/g, '')
+                                                    .slice(0, 6),
+                                            )
+                                        }
                                         keyboardType="number-pad"
                                         autoComplete="one-time-code"
                                         textContentType="oneTimeCode"
@@ -204,7 +222,9 @@ export default function ResetPassword() {
                                         maxLength={128}
                                         editable={!busy}
                                     />
-                                    <T size={11} color={c.muted}>Use between 8 and 128 characters.</T>
+                                    <T size={11} color={c.muted}>
+                                        Use between 8 and 128 characters.
+                                    </T>
                                     <Field
                                         label="Confirm new password"
                                         value={confirmation}
@@ -216,39 +236,85 @@ export default function ResetPassword() {
                                         maxLength={128}
                                         editable={!busy}
                                         returnKeyType="done"
-                                        onSubmitEditing={() => { void resetPassword(); }}
+                                        onSubmitEditing={() => {
+                                            void resetPassword();
+                                        }}
                                     />
                                 </>
                             )}
-                            {!!notice && <View accessibilityLiveRegion="polite"><T color={c.green} size={12}>{notice}</T></View>}
-                            {!!error && <View accessibilityRole="alert" accessibilityLiveRegion="assertive"><T color={c.danger} size={12}>{error}</T></View>}
+                            {!!notice && (
+                                <View accessibilityLiveRegion="polite">
+                                    <T color={c.green} size={12}>
+                                        {notice}
+                                    </T>
+                                </View>
+                            )}
+                            {!!error && (
+                                <View
+                                    accessibilityRole="alert"
+                                    accessibilityLiveRegion="assertive"
+                                >
+                                    <T color={c.danger} size={12}>
+                                        {error}
+                                    </T>
+                                </View>
+                            )}
                             {step !== 'success' && (
                                 <Button
                                     loading={busy}
-                                    disabled={student.loading || (step === 'email' ? !email.trim() : otp.length !== 6 || !password || !confirmation)}
-                                    onPress={() => { void (step === 'email' ? sendCode() : resetPassword()); }}
+                                    disabled={
+                                        student.loading ||
+                                        (step === 'email'
+                                            ? !email.trim()
+                                            : otp.length !== 6 ||
+                                              !password ||
+                                              !confirmation)
+                                    }
+                                    onPress={() => {
+                                        void (step === 'email'
+                                            ? sendCode()
+                                            : resetPassword());
+                                    }}
                                 >
-                                    {step === 'email' ? 'Send reset code' : 'Reset password'}
+                                    {step === 'email'
+                                        ? 'Send reset code'
+                                        : 'Reset password'}
                                 </Button>
                             )}
                             {step === 'reset' && (
                                 <>
-                                    <Button secondary disabled={busy || seconds > 0} onPress={() => { void sendCode(); }}>
-                                        {seconds > 0 ? `Resend code in ${seconds}s` : 'Resend code'}
+                                    <Button
+                                        secondary
+                                        disabled={busy || seconds > 0}
+                                        onPress={() => {
+                                            void sendCode();
+                                        }}
+                                    >
+                                        {seconds > 0
+                                            ? `Resend code in ${seconds}s`
+                                            : 'Resend code'}
                                     </Button>
-                                    <Button secondary disabled={busy} onPress={() => {
-                                        setStep('email');
-                                        setOtp('');
-                                        setPassword('');
-                                        setConfirmation('');
-                                        setError('');
-                                        setNotice('');
-                                    }}>
+                                    <Button
+                                        secondary
+                                        disabled={busy}
+                                        onPress={() => {
+                                            setStep('email');
+                                            setOtp('');
+                                            setPassword('');
+                                            setConfirmation('');
+                                            setError('');
+                                            setNotice('');
+                                        }}
+                                    >
                                         Use a different email
                                     </Button>
                                 </>
                             )}
-                            <Button secondary={step !== 'success'} disabled={busy} onPress={() => router.replace('/sign-in')}>
+                            <Button
+                                secondary={step !== 'success'}
+                                disabled={busy}
+                                onPress={() => router.replace('/sign-in')}
+                            >
                                 Back to sign in
                             </Button>
                         </View>

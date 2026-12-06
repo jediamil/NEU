@@ -126,20 +126,33 @@ app.get('/health', (c) =>
 );
 app.post('/internal/portal-live', async (c) => {
     const expected = process.env.NEU_PORTAL_REALTIME_SECRET;
-    const supplied = c.req.header('Authorization')?.replace(/^Bearer /, '') ?? '';
+    const supplied =
+        c.req.header('Authorization')?.replace(/^Bearer /, '') ?? '';
     const received = Buffer.from(supplied);
     const trusted = Buffer.from(expected ?? '');
-    if (!expected || received.length !== trusted.length || !timingSafeEqual(received, trusted))
+    if (
+        !expected ||
+        received.length !== trusted.length ||
+        !timingSafeEqual(received, trusted)
+    )
         return c.json({ error: 'Unauthorized' }, 401);
     const body = await jsonBody(c.req.raw);
-    if (!Number.isSafeInteger(body.userId) || Number(body.userId) < 1 || !['clinic','registrar'].includes(body.role as string))
+    if (
+        !Number.isSafeInteger(body.userId) ||
+        Number(body.userId) < 1 ||
+        !['clinic', 'registrar'].includes(body.role as string)
+    )
         return c.json({ error: 'Invalid staff context' }, 422);
-    return c.json(await realtime.seal({ query: rawSql<{ id: string; revision: string }>(
-        `SELECT p.id,p.revision FROM public.portal_sync p INNER JOIN public.users u ON u.id=$1
+    return c.json(
+        await realtime.seal({
+            query: rawSql<{ id: string; revision: string }>(
+                `SELECT p.id,p.revision FROM public.portal_sync p INNER JOIN public.users u ON u.id=$1
          WHERE u.role=$2 AND p.id IN ('students','appointments','clearances','schedules','announcements')
          AND (u.role='clinic' OR p.id IN ('students','clearances')) ORDER BY p.id`,
-        [body.userId as number, body.role as string],
-    ) }));
+                [body.userId as number, body.role as string],
+            ),
+        }),
+    );
 });
 for (const operation of ['sign-in', 'sign-up'] as const)
     app.post(`/auth/${operation}`, async (c) => {
@@ -200,7 +213,8 @@ app.post('/auth/password-reset/request', async (c) => {
         );
     return c.json({
         ok: true,
-        message: 'If this email has a student account, a reset code will arrive shortly. Check your inbox and spam folder.',
+        message:
+            'If this email has a student account, a reset code will arrive shortly. Check your inbox and spam folder.',
     });
 });
 app.post('/auth/password-reset/confirm', async (c) => {

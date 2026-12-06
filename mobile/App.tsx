@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ClearanceComponent } from './src/clearance';
+import { AnnouncementImage } from './src/announcement-image';
 import { ClearanceForm, ClearanceItems } from './src/clearance-forms';
 import {
     ACTIVE_SCHOOL_YEAR,
@@ -1446,6 +1447,13 @@ function StudentApp() {
                             <Icon name={ANNOUNCEMENTS[0].icon} size={21} />
                             <Eyebrow label={ANNOUNCEMENTS[0].category} />
                         </View>
+                        {ANNOUNCEMENTS[0].imageUrl && (
+                            <AnnouncementImage
+                                key={ANNOUNCEMENTS[0].imageUrl}
+                                url={ANNOUNCEMENTS[0].imageUrl}
+                                title={ANNOUNCEMENTS[0].title}
+                            />
+                        )}
                         <T size={18} weight="600">
                             {ANNOUNCEMENTS[0].title}
                         </T>
@@ -1642,33 +1650,41 @@ function StudentApp() {
                         key={item.id}
                         onPress={() => void openAnnouncement(item.id)}
                     >
-                        <View
-                            style={{
-                                height: index === 0 ? 120 : 76,
-                                backgroundColor:
-                                    item.color === 'blue'
-                                        ? c.blueSoft
-                                        : item.color === 'amber'
-                                          ? c.amberSoft
-                                          : c.greenSoft,
-                                borderRadius: 16,
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                marginBottom: 18,
-                            }}
-                        >
-                            <Icon
-                                name={item.icon}
-                                size={index === 0 ? 49 : 32}
-                                color={
-                                    item.color === 'blue'
-                                        ? c.blue
-                                        : item.color === 'amber'
-                                          ? c.amber
-                                          : c.green
-                                }
+                        {item.imageUrl ? (
+                            <AnnouncementImage
+                                key={item.imageUrl}
+                                url={item.imageUrl}
+                                title={item.title}
                             />
-                        </View>
+                        ) : (
+                            <View
+                                style={{
+                                    height: index === 0 ? 120 : 76,
+                                    backgroundColor:
+                                        item.color === 'blue'
+                                            ? c.blueSoft
+                                            : item.color === 'amber'
+                                              ? c.amberSoft
+                                              : c.greenSoft,
+                                    borderRadius: 16,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    marginBottom: 18,
+                                }}
+                            >
+                                <Icon
+                                    name={item.icon}
+                                    size={index === 0 ? 49 : 32}
+                                    color={
+                                        item.color === 'blue'
+                                            ? c.blue
+                                            : item.color === 'amber'
+                                              ? c.amber
+                                              : c.green
+                                    }
+                                />
+                            </View>
+                        )}
                         <View
                             style={[
                                 row,
@@ -1977,7 +1993,16 @@ function StudentApp() {
             return item ? (
                 <>
                     <Badge>{item.category}</Badge>
-                    <Icon name={item.icon} size={48} />
+                    {item.imageUrl ? (
+                        <AnnouncementImage
+                            key={item.imageUrl}
+                            url={item.imageUrl}
+                            title={item.title}
+                            fullSize
+                        />
+                    ) : (
+                        <Icon name={item.icon} size={48} />
+                    )}
                     <T size={25} weight="700" style={{ lineHeight: 33 }}>
                         {item.title}
                     </T>
@@ -1985,7 +2010,7 @@ function StudentApp() {
                         {item.body}
                     </T>
                     <T size={10} color={c.muted}>
-                        SAMPLE CLINIC ANNOUNCEMENT
+                        CLINIC ANNOUNCEMENT
                     </T>
                 </>
             ) : null;

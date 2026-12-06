@@ -6,6 +6,62 @@ import { pool } from '../backend/db.ts';
 import { records } from '../backend/records.ts';
 import { emptyMedicalHistory } from '../src/clearance.ts';
 
+void test('the student feed includes shared image URLs and restricts announcements to published student audiences', async (context) => {
+    const imageUrl =
+        'https://res.cloudinary.com/announcement-tests/image/upload/v1/notice.png';
+    const announcement = {
+        id: '12',
+        category: 'CLINIC UPDATE',
+        title: 'Clinic notice',
+        summary: 'Bring your requirements.',
+        body: 'Bring your requirements.',
+        icon: 'megaphone-outline',
+        color: 'green',
+        imageUrl,
+    };
+    context.mock.method(pool, 'query', async (sql: string) => {
+        if (sql.includes('INSERT INTO public.students')) {
+            return { rows: [{ id: '17' }] };
+        }
+        if (sql.includes('SELECT name,student_number AS')) {
+            return { rows: [{ name: 'Test Student', theme: 'light' }] };
+        }
+        if (sql.includes('FROM public.announcements')) {
+            assert.match(sql, /image_url AS "imageUrl"/);
+            assert.match(sql, /audience IN \('students','everyone'\)/);
+            assert.match(sql, /published_at<=/);
+            assert.doesNotMatch(sql, /image_path|image_public_id/);
+            return {
+                rows: [
+                    announcement,
+                    { ...announcement, id: '13', imageUrl: null },
+                ],
+            };
+        }
+        return { rows: [] };
+    });
+    const app = new Hono<{
+        Variables: { user: { id: string; name: string; email: string } };
+    }>();
+    app.use('*', async (c, next) => {
+        c.set('user', {
+            id: 'student-account',
+            name: 'Test Student',
+            email: 'student@example.test',
+        });
+        await next();
+    });
+    app.route('/', records);
+
+    const response = await app.request('/state');
+
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).announcements, [
+        announcement,
+        { ...announcement, id: '13', imageUrl: null },
+    ]);
+});
+
 void test('a prior school year must be opened by the clinic before an item is saved', async (context) => {
     const studentId = '17';
     const schoolYear = '2024-2025';

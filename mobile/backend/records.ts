@@ -129,7 +129,7 @@ records.get('/state', async (c) => {
             'SELECT announcement_id::text FROM public.student_announcement_reads WHERE student_id=$1',
             [id],
         ),
-        pool.query(`SELECT id::text,'CLINIC UPDATE' AS category,title,left(body,140) AS summary,body,
+        pool.query(`SELECT id::text,'CLINIC UPDATE' AS category,title,left(body,140) AS summary,body,image_url AS "imageUrl",
             'megaphone-outline' AS icon,'green' AS color FROM public.announcements
             WHERE audience IN ('students','everyone') AND published_at<=(now() AT TIME ZONE 'Asia/Manila') ORDER BY published_at DESC LIMIT 100`),
         pool.query(

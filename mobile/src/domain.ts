@@ -119,7 +119,7 @@ export type PrototypeState = {
     theme: 'system' | 'light' | 'dark';
     connected?: boolean;
     activeSchoolYear?: string;
-    announcements?: typeof ANNOUNCEMENTS;
+    announcements?: Announcement[];
     slots?: Record<
         string,
         {
@@ -240,6 +240,10 @@ export const ANNOUNCEMENTS = [
         color: 'amber',
     },
 ];
+
+export type Announcement = (typeof ANNOUNCEMENTS)[number] & {
+    imageUrl?: string | null;
+};
 
 export function campusDate(now = new Date()): string {
     const parts = new Intl.DateTimeFormat('en-CA', {

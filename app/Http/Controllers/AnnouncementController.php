@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ManageAnnouncementImage;
 use App\Http\Requests\AnnouncementRequest;
 use App\Models\Announcement;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -16,12 +16,14 @@ use Throwable;
 
 class AnnouncementController extends Controller
 {
+    public function __construct(private ManageAnnouncementImage $images) {}
+
     public function index(Request $request): Response
     {
         $search = mb_substr($request->string('search')->toString(), 0, 100);
         $announcements = Announcement::query()->when($search, fn ($query) => $query->where(fn ($query) => $query->where('title', 'like', '%'.$search.'%')->orWhere('body', 'like', '%'.$search.'%')))->latest()->paginate(9)->withQueryString()->through(fn (Announcement $announcement) => [
             ...$announcement->toArray(),
-            'image_url' => $announcement->image_path ? route('announcements.image', ['announcement' => $announcement, 'v' => hash('sha256', $announcement->image_path)], absolute: false) : null,
+            'image_url' => $announcement->image_url ?? ($announcement->image_path ? route('announcements.image', ['announcement' => $announcement, 'v' => hash('sha256', $announcement->image_path)], absolute: false) : null),
         ]);
         $counts = Announcement::query()->toBase()->selectRaw('COUNT(*) AS total, COUNT(published_at) AS published')->first();
 
@@ -33,18 +35,16 @@ class AnnouncementController extends Controller
 
     public function store(AnnouncementRequest $request): RedirectResponse
     {
-        $path = $this->storeImage($request);
+        $image = $this->storeImage($request);
         try {
             Announcement::query()->create([
                 ...$request->safe()->only(['title', 'body', 'audience']),
                 'author_id' => $request->user()?->id,
                 'published_at' => $request->boolean('published') ? now() : null,
-                'image_path' => $path,
+                ...($image ?? []),
             ]);
         } catch (Throwable $exception) {
-            if ($path !== null) {
-                Storage::disk('local')->delete($path);
-            }
+            $this->images->delete($image['image_public_id'] ?? null);
 
             throw $exception;
         }
@@ -54,36 +54,38 @@ class AnnouncementController extends Controller
 
     public function update(AnnouncementRequest $request, Announcement $announcement): RedirectResponse
     {
-        $path = $this->storeImage($request);
+        $image = $this->storeImage($request);
         try {
-            $oldPath = DB::transaction(function () use ($request, $announcement, $path): ?string {
+            $oldImage = DB::transaction(function () use ($request, $announcement, $image): array {
                 $current = Announcement::query()->lockForUpdate()->findOrFail($announcement->id);
-                $oldPath = $current->image_path;
+                $oldImage = ['public_id' => $current->image_public_id, 'path' => $current->image_path];
                 $current->update([
                     ...$request->safe()->only(['title', 'body', 'audience']),
                     'published_at' => $request->boolean('published') ? ($current->published_at ?? now()) : null,
-                    'image_path' => $path ?? $oldPath,
+                    ...($image ?? []),
                 ]);
 
-                return $oldPath;
+                return $oldImage;
             });
         } catch (Throwable $exception) {
-            if ($path !== null) {
-                Storage::disk('local')->delete($path);
-            }
+            $this->images->delete($image['image_public_id'] ?? null);
 
             throw $exception;
         }
 
-        if ($path !== null && $oldPath !== null) {
-            Storage::disk('local')->delete($oldPath);
+        if ($image !== null) {
+            $this->images->delete($oldImage['public_id'], $oldImage['path']);
         }
 
         return back()->with('success', 'Announcement has been updated.');
     }
 
-    public function image(Announcement $announcement): StreamedResponse
+    public function image(Announcement $announcement): RedirectResponse|StreamedResponse
     {
+        if ($announcement->image_url !== null) {
+            return redirect()->away($announcement->image_url);
+        }
+
         $disk = Storage::disk('local');
         abort_unless($announcement->image_path && $disk->exists($announcement->image_path), 404);
 
@@ -95,31 +97,25 @@ class AnnouncementController extends Controller
 
     public function destroy(Announcement $announcement): RedirectResponse
     {
-        $path = DB::transaction(function () use ($announcement): ?string {
+        $image = DB::transaction(function () use ($announcement): array {
             $current = Announcement::query()->lockForUpdate()->findOrFail($announcement->id);
             $current->delete();
 
-            return $current->image_path;
+            return ['public_id' => $current->image_public_id, 'path' => $current->image_path];
         });
-        if ($path !== null) {
-            Storage::disk('local')->delete($path);
-        }
+        $this->images->delete($image['public_id'], $image['path']);
 
         return back()->with('success', 'Announcement has been deleted.');
     }
 
-    private function storeImage(AnnouncementRequest $request): ?string
+    /** @return array{image_path: null, image_url: string, image_public_id: string}|null */
+    private function storeImage(AnnouncementRequest $request): ?array
     {
         $image = $request->file('image');
         if ($image === null) {
             return null;
         }
 
-        $path = $image->store('announcements', 'local');
-        if ($path === false) {
-            throw ValidationException::withMessages(['image' => 'The image could not be saved. Try uploading it again.']);
-        }
-
-        return $path;
+        return $this->images->upload($image);
     }
 }
