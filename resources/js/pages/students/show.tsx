@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, GraduationCap, Mail, UserRound } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
 import { ClearanceHistory } from '@/components/clearance-history';
 import { StudentDialog } from '@/components/student-dialog';
@@ -23,42 +23,23 @@ export default function StudentProfile({
 }) {
     const [editing, setEditing] = useState(false);
     const canResetPassword = mobile_account_linked && password_reset_available;
-    const detailGroups = [
+    const details = [
+        { label: 'Program', value: student.program },
+        { label: 'College', value: student.college },
+        { label: 'Year level', value: `Year ${student.year_level}` },
+        { label: 'Section', value: student.section },
+        { label: 'Email address', value: student.email, wide: true },
+        { label: 'Contact number', value: student.phone },
         {
-            title: 'Personal information',
-            icon: UserRound,
-            details: [
-                ['Full name', student.name],
-                [
-                    'Age',
-                    student.age != null ? `${student.age} years old` : null,
-                ],
-            ],
+            label: 'Age',
+            value: student.age != null ? `${student.age} years old` : null,
         },
-        {
-            title: 'Academic information',
-            icon: GraduationCap,
-            details: [
-                ['College', student.college],
-                ['Program', student.program],
-                ['Year level', `Year ${student.year_level}`],
-                ['Section', student.section],
-            ],
-        },
-        {
-            title: 'Contact information',
-            icon: Mail,
-            details: [
-                ['Email address', student.email],
-                ['Contact number', student.phone],
-            ],
-        },
-    ] as const;
+    ];
 
     return (
         <>
             <Head title={student.name} />
-            <div className="clinic-page gap-5">
+            <div className="clinic-page">
                 <Link
                     href={index()}
                     className="flex w-fit items-center gap-2 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
@@ -66,82 +47,53 @@ export default function StudentProfile({
                     <ArrowLeft className="size-4" />
                     Back to student records
                 </Link>
-                <StudentRecordHeading
-                    student={student}
-                    onEdit={() => setEditing(true)}
-                    actions={
-                        canResetPassword && (
-                            <StudentPasswordResetDialog student={student} />
-                        )
-                    }
-                />
-                <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-                    <section
-                        className="panel"
-                        aria-labelledby="student-information-heading"
-                    >
-                        <div className="border-b px-5 py-4 sm:px-6">
-                            <h2
-                                id="student-information-heading"
-                                className="text-base font-semibold"
-                            >
-                                Student information
-                            </h2>
-                            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                                Personal, academic, and contact details.
-                            </p>
-                        </div>
-                        <div className="divide-y px-5 sm:px-6">
-                            {detailGroups.map(
-                                ({ title, icon: Icon, details }) => (
-                                    <div key={title} className="py-5">
-                                        <h3 className="mb-4 flex items-center gap-2 text-xs font-semibold text-primary">
-                                            <Icon
-                                                className="size-4"
-                                                aria-hidden="true"
-                                            />
-                                            {title}
-                                        </h3>
-                                        <dl className="grid grid-cols-2 gap-x-5 gap-y-4">
-                                            {details.map(([label, value]) => (
-                                                <div
-                                                    key={label}
-                                                    className={
-                                                        label === 'College' ||
-                                                        label === 'Program' ||
-                                                        label ===
-                                                            'Email address'
-                                                            ? 'col-span-2 min-w-0'
-                                                            : 'min-w-0'
-                                                    }
-                                                >
-                                                    <dt className="text-xs text-muted-foreground">
-                                                        {label}
-                                                    </dt>
-                                                    <dd className="mt-1.5 text-sm font-medium wrap-anywhere">
-                                                        {value ||
-                                                            'Not provided'}
-                                                    </dd>
-                                                </div>
-                                            ))}
-                                        </dl>
-                                    </div>
-                                ),
-                            )}
-                        </div>
-                        {mobile_account_linked && !password_reset_available && (
-                            <p className="border-t bg-muted/20 px-5 py-4 text-xs leading-relaxed text-muted-foreground sm:px-6">
-                                Password reset is currently unavailable for this
-                                account.
-                            </p>
-                        )}
-                    </section>
-                    <ClearanceHistory
-                        studentId={student.id}
-                        activeSchoolYear={active_school_year}
-                        records={clearance_history}
+                <section
+                    className="panel @container"
+                    aria-labelledby="student-profile-heading"
+                >
+                    <StudentRecordHeading
+                        student={student}
+                        onEdit={() => setEditing(true)}
+                        actions={
+                            canResetPassword && (
+                                <StudentPasswordResetDialog student={student} />
+                            )
+                        }
                     />
-                </div>
+                    <div className="px-5 py-4 sm:px-6">
+                        <h2 className="mb-3 text-sm font-semibold">
+                            Student information
+                        </h2>
+                        <dl className="grid grid-cols-2 gap-x-5 gap-y-3 @2xl:grid-cols-[1.25fr_1.25fr_0.75fr_0.75fr]">
+                            {details.map(({ label, value, wide }) => (
+                                <div
+                                    key={label}
+                                    className={
+                                        wide ? 'col-span-2 min-w-0' : 'min-w-0'
+                                    }
+                                >
+                                    <dt className="text-xs text-muted-foreground">
+                                        {label}
+                                    </dt>
+                                    <dd className="mt-1 text-sm font-medium wrap-anywhere">
+                                        {value || 'Not provided'}
+                                    </dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </div>
+                    {mobile_account_linked && !password_reset_available && (
+                        <p className="border-t px-5 py-2.5 text-xs text-muted-foreground sm:px-6">
+                            Password reset is currently unavailable for this
+                            account.
+                        </p>
+                    )}
+                </section>
+                <ClearanceHistory
+                    studentId={student.id}
+                    activeSchoolYear={active_school_year}
+                    records={clearance_history}
+                />
             </div>
             {editing && (
                 <StudentDialog

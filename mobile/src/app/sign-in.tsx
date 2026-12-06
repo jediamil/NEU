@@ -172,6 +172,18 @@ export default function SignIn() {
                                     {register ? 'Create account' : 'Sign in'}
                                 </Button>
                             )}
+                            {!register && (
+                                <Button
+                                    secondary
+                                    disabled={student.busy || student.loading}
+                                    onPress={() => {
+                                        setPassword('');
+                                        router.push('/reset-password');
+                                    }}
+                                >
+                                    Forgot password?
+                                </Button>
+                            )}
                             <Button
                                 secondary
                                 disabled={student.busy || student.loading}

@@ -1,97 +1,8 @@
-import { Form, Link } from '@inertiajs/react';
-import {
-    ArrowRight,
-    CalendarDays,
-    ClipboardCheck,
-    LoaderCircle,
-    Plus,
-} from 'lucide-react';
-import {
-    dateLabel,
-    EmptyState,
-    Field,
-    StatusBadge,
-} from '@/components/clinic-ui';
-import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { Link } from '@inertiajs/react';
+import { ArrowRight, CalendarDays } from 'lucide-react';
+import { dateLabel, StatusBadge } from '@/components/clinic-ui';
 import { show } from '@/routes/clearances';
-import { store } from '@/routes/students/school-years';
 import type { ClearanceRecord } from '@/types/clinic';
-
-function AddSchoolYear({
-    studentId,
-    activeSchoolYear,
-}: {
-    studentId: number;
-    activeSchoolYear: string;
-}) {
-    return (
-        <Dialog>
-            <DialogTrigger asChild>
-                <Button size="sm" variant="outline">
-                    <Plus className="size-4" />
-                    Add school year
-                </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-md">
-                <DialogHeader>
-                    <DialogTitle>Add school year</DialogTitle>
-                    <DialogDescription>
-                        Open a year for the student to submit their records.
-                    </DialogDescription>
-                </DialogHeader>
-                <Form action={store(studentId)} className="grid gap-4">
-                    {({ errors, processing }) => (
-                        <>
-                            <Field
-                                label="School year"
-                                htmlFor="new-school-year"
-                                error={errors.school_year}
-                            >
-                                <Input
-                                    id="new-school-year"
-                                    name="school_year"
-                                    placeholder={activeSchoolYear}
-                                    maxLength={9}
-                                    pattern="[0-9]{4}-[0-9]{4}"
-                                    required
-                                    aria-invalid={!!errors.school_year}
-                                />
-                            </Field>
-                            <DialogFooter>
-                                <DialogClose asChild>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        disabled={processing}
-                                    >
-                                        Cancel
-                                    </Button>
-                                </DialogClose>
-                                <Button disabled={processing}>
-                                    {processing && (
-                                        <LoaderCircle className="size-4 animate-spin" />
-                                    )}
-                                    Open school year
-                                </Button>
-                            </DialogFooter>
-                        </>
-                    )}
-                </Form>
-            </DialogContent>
-        </Dialog>
-    );
-}
 
 export function ClearanceHistory({
     studentId,
@@ -107,23 +18,13 @@ export function ClearanceHistory({
             className="panel min-w-0"
             aria-labelledby="medical-history-heading"
         >
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b px-5 py-4 sm:px-6">
-                <div>
-                    <h2
-                        id="medical-history-heading"
-                        className="text-base font-semibold"
-                    >
-                        Medical records by school year
-                    </h2>
-                    <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                        View submissions and clearance reviews for each school
-                        year.
-                    </p>
-                </div>
-                <AddSchoolYear
-                    studentId={studentId}
-                    activeSchoolYear={activeSchoolYear}
-                />
+            <div className="border-b px-5 py-3 sm:px-6">
+                <h2
+                    id="medical-history-heading"
+                    className="text-base font-semibold"
+                >
+                    Medical records by school year
+                </h2>
             </div>
             {records.length ? (
                 <div className="divide-y">
@@ -133,13 +34,13 @@ export function ClearanceHistory({
                             href={show(studentId, {
                                 query: { school_year: record.school_year },
                             })}
-                            className="group flex flex-wrap items-center justify-between gap-4 px-5 py-5 transition-colors hover:bg-primary/4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6"
+                            className="group flex flex-wrap items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-primary/4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6"
                             aria-label={`View medical record for school year ${record.school_year}`}
                         >
                             <div className="flex items-center gap-3">
-                                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border bg-muted/30 text-muted-foreground transition-colors group-hover:border-primary/15 group-hover:bg-primary/5 group-hover:text-primary">
+                                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/30 text-muted-foreground transition-colors group-hover:border-primary/15 group-hover:bg-primary/5 group-hover:text-primary">
                                     <CalendarDays
-                                        className="size-5"
+                                        className="size-4"
                                         aria-hidden="true"
                                     />
                                 </span>
@@ -176,11 +77,9 @@ export function ClearanceHistory({
                     ))}
                 </div>
             ) : (
-                <EmptyState
-                    icon={ClipboardCheck}
-                    title="No school-year records yet"
-                    description="Add a school year to start this student’s history."
-                />
+                <p className="px-5 py-4 text-sm text-muted-foreground sm:px-6">
+                    No school-year records yet.
+                </p>
             )}
         </section>
     );

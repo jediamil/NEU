@@ -66,7 +66,7 @@ app.onError((error, c) => {
 });
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
 const fail = (
-    status: 400 | 401 | 404 | 409 | 422 | 429,
+    status: 400 | 401 | 404 | 409 | 422 | 429 | 503,
     message: string,
 ): never => {
     throw new HTTPException(status, { message });
@@ -79,6 +79,12 @@ function text(value: unknown, label: string, max: number, min = 0): string {
     )
         return fail(422, `Enter a valid ${label}.`);
     return value.trim();
+}
+function emailAddress(value: unknown): string {
+    const email = text(value, 'email address', 254, 3).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+        return fail(422, 'Enter a valid email address.');
+    return email;
 }
 function credential(value: string | undefined): string {
     if (
@@ -138,9 +144,7 @@ app.post('/internal/portal-live', async (c) => {
 for (const operation of ['sign-in', 'sign-up'] as const)
     app.post(`/auth/${operation}`, async (c) => {
         const body = await jsonBody(c.req.raw);
-        const email = text(body.email, 'email address', 254, 3).toLowerCase();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-            fail(422, 'Enter a valid email address.');
+        const email = emailAddress(body.email);
         if (
             typeof body.password !== 'string' ||
             body.password.length < 8 ||
@@ -179,6 +183,58 @@ for (const operation of ['sign-in', 'sign-up'] as const)
             user: session.data!.user,
         });
     });
+app.post('/auth/password-reset/request', async (c) => {
+    const body = await jsonBody(c.req.raw);
+    const email = emailAddress(body.email);
+    rateLimit('password-reset:send:' + email, 3, 600000);
+    const result = await managedAuth().auth.emailOtp.sendVerificationOtp({
+        email,
+        type: 'forget-password',
+    });
+    if (result.error || !result.data?.success)
+        fail(
+            result.error?.status === 429 ? 429 : 503,
+            result.error?.status === 429
+                ? 'Too many code requests. Please try again later.'
+                : 'A reset code could not be requested. Please try again.',
+        );
+    return c.json({
+        ok: true,
+        message: 'If this email has a student account, a reset code will arrive shortly. Check your inbox and spam folder.',
+    });
+});
+app.post('/auth/password-reset/confirm', async (c) => {
+    const body = await jsonBody(c.req.raw);
+    const email = emailAddress(body.email);
+    if (typeof body.otp !== 'string' || !/^\d{6}$/.test(body.otp))
+        fail(422, 'Enter the 6-digit code from your email.');
+    if (
+        typeof body.password !== 'string' ||
+        body.password.length < 8 ||
+        body.password.length > 128
+    )
+        fail(422, 'Use a password between 8 and 128 characters.');
+    if (body.password !== body.password_confirmation)
+        fail(422, 'The passwords do not match.');
+    rateLimit('password-reset:confirm:' + email, 10, 600000);
+    const result = await managedAuth().auth.emailOtp.resetPassword({
+        email,
+        otp: body.otp as string,
+        password: body.password as string,
+    });
+    if (result.error || !result.data?.success) {
+        const status = result.error?.status;
+        fail(
+            status === 429 ? 429 : status && status < 500 ? 422 : 503,
+            status === 429
+                ? 'Too many attempts. Please try again later.'
+                : status && status < 500
+                  ? 'The code is invalid or expired. Try again or request a new code.'
+                  : 'Your password could not be reset. Please try again.',
+        );
+    }
+    return c.json({ ok: true });
+});
 app.post('/auth/refresh', async (c) => {
     const client = managedAuth(credential(c.req.header('X-Neu-Session'))).auth;
     const session = await client.getSession();

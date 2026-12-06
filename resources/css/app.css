@@ -134,6 +134,10 @@
 }
 
 @layer base {
+    html:has(#portal-content) {
+        scrollbar-gutter: stable;
+    }
+
     * {
         @apply border-border outline-ring/50;
     }
