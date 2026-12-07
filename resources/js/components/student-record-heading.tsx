@@ -10,7 +10,7 @@ export function StudentRecordHeading({
     actions,
 }: {
     student: Pick<Student, 'name' | 'student_number' | 'avatar_url'>;
-    onEdit: () => void;
+    onEdit?: () => void;
     actions?: ReactNode;
 }) {
     return (
@@ -37,10 +37,12 @@ export function StudentRecordHeading({
                 </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="outline" onClick={onEdit}>
-                    <Pencil className="size-4" />
-                    Edit student
-                </Button>
+                {onEdit && (
+                    <Button size="sm" variant="outline" onClick={onEdit}>
+                        <Pencil className="size-4" />
+                        Edit student
+                    </Button>
+                )}
                 {actions}
             </div>
         </header>

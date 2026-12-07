@@ -23,7 +23,7 @@ class AppointmentRequest extends FormRequest
         }
 
         return [
-            'student_id' => ['required', 'integer', 'exists:students,id'],
+            'student_id' => ['required', 'integer', Rule::exists('students', 'id')->whereNull('deleted_at')],
             'appointment_slot_id' => ['required', 'integer', 'exists:appointment_slots,id'],
             'service' => ['required_without:services', 'prohibits:services', Rule::in($services)],
             'services' => ['required_without:service', 'array', 'list', 'min:1', 'max:'.count($services)],

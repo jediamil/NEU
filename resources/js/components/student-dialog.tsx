@@ -43,7 +43,7 @@ export function StudentDialog({
         <Dialog
             open
             onOpenChange={(open) => {
-                if (!open) onClose();
+                if (!open && !form.processing) onClose();
             }}
         >
             <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
@@ -226,6 +226,7 @@ export function StudentDialog({
                             type="button"
                             variant="outline"
                             onClick={onClose}
+                            disabled={form.processing}
                         >
                             Cancel
                         </Button>

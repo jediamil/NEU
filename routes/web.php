@@ -24,7 +24,8 @@ Route::middleware(['auth', 'verified', 'can:access-portal'])->group(function ():
         Route::post('appointments', [AppointmentController::class, 'store'])->name('appointments.store');
         Route::patch('appointments/{appointment}', [AppointmentController::class, 'update'])->name('appointments.update');
         Route::patch('appointments/{appointment}/status', [AppointmentController::class, 'status'])->name('appointments.status');
-        Route::resource('students', StudentController::class)->only(['index', 'show', 'store', 'update']);
+        Route::resource('students', StudentController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->withTrashed(['show']);
+        Route::patch('students/{student}/restore', [StudentController::class, 'restore'])->withTrashed()->name('students.restore');
         Route::post('students/{student}/school-years', [ClearanceController::class, 'openSchoolYear'])->name('students.school-years.store');
         Route::patch('students/{student}/password', [StudentController::class, 'resetPassword'])->middleware('throttle:5,1,student-password-reset')->name('students.password.reset');
         Route::patch('clearances/{student}', [ClearanceController::class, 'update'])->name('clearances.update');

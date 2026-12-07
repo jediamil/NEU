@@ -42,7 +42,7 @@ export function AppSidebar() {
                   href: appointments(),
                   icon: CalendarDays,
               },
-              { title: 'Student records', href: students(), icon: Users },
+              { title: 'Student management', href: students(), icon: Users },
               {
                   title: 'Clinic schedule',
                   href: schedules(),

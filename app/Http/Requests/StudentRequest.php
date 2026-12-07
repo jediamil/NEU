@@ -13,6 +13,13 @@ class StudentRequest extends FormRequest
         return $this->user()?->role === 'clinic';
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('phone') && $this->input('phone') === null) {
+            $this->merge(['phone' => '']);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {

@@ -1,5 +1,12 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowRight, CalendarDays, Plus, Users } from 'lucide-react';
+import {
+    ArrowRight,
+    CalendarDays,
+    Pencil,
+    Plus,
+    Trash2,
+    Users,
+} from 'lucide-react';
 import { useState } from 'react';
 import {
     EmptyState,
@@ -10,6 +17,10 @@ import {
     StudentAvatar,
 } from '@/components/clinic-ui';
 import { StudentDialog } from '@/components/student-dialog';
+import {
+    StudentDeleteDialog,
+    StudentRestoreButton,
+} from '@/components/student-management-actions';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -72,13 +83,52 @@ function ReviewClearance({
     );
 }
 
+function StudentActions({
+    student,
+    schoolYear,
+    onEdit,
+    onDelete,
+}: {
+    student: Student;
+    schoolYear: string;
+    onEdit: (student: Student) => void;
+    onDelete: (student: Student) => void;
+}) {
+    return student.deleted_at ? (
+        <StudentRestoreButton student={student} />
+    ) : (
+        <div className="flex flex-wrap justify-end gap-2">
+            <ReviewClearance student={student} schoolYear={schoolYear} />
+            <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onEdit(student)}
+                aria-label={`Edit ${student.name}`}
+            >
+                <Pencil className="size-3.5" /> Edit
+            </Button>
+            <Button
+                size="sm"
+                variant="outline"
+                className="text-destructive hover:text-destructive"
+                onClick={() => onDelete(student)}
+                aria-label={`Delete ${student.name}`}
+            >
+                <Trash2 className="size-3.5" /> Delete
+            </Button>
+        </div>
+    );
+}
+
 export default function Students({
     students,
     filters,
     counts,
+    directory_counts,
 }: {
     students: Paginated<Student>;
     filters: Record<string, string>;
+    directory_counts: { active: number; deleted: number };
     counts: {
         all: number;
         pending: number;
@@ -88,6 +138,13 @@ export default function Students({
 }) {
     const { errors } = usePage().props;
     const [adding, setAdding] = useState(false);
+    const [editing, setEditing] = useState<Student | undefined>();
+    const [deleting, setDeleting] = useState<Student | null>(null);
+    const deletedView = filters.records === 'deleted';
+    function edit(student?: Student) {
+        setEditing(student);
+        setAdding(true);
+    }
     const summary = [
         {
             label: 'Students on record',
@@ -112,40 +169,45 @@ export default function Students({
     ];
     return (
         <>
-            <Head title="Student records" />
+            <Head title="Student management" />
             <div className="clinic-page">
                 <header className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                            Student records
+                            Student management
                         </h1>
                         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                            Select a student’s name to view their profile and
-                            medical submission history.
+                            Add students, view their profiles, edit their
+                            details, and manage deleted records.
                         </p>
                     </div>
-                    <Button onClick={() => setAdding(true)}>
+                    <Button onClick={() => edit()}>
                         <Plus className="size-4" />
                         Add student
                     </Button>
                 </header>
-                <dl
-                    className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4"
-                    aria-label={`Clearance summary for school year ${filters.school_year}`}
-                >
-                    {summary.map(({ label, value, color }) => (
-                        <div key={label} className="bg-card px-5 py-4 sm:px-6">
-                            <dt className="text-xs font-medium text-muted-foreground">
-                                {label}
-                            </dt>
-                            <dd
-                                className={`mt-2 text-2xl font-semibold tracking-tight tabular-nums ${color}`}
+                {!deletedView && (
+                    <dl
+                        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4"
+                        aria-label={`Clearance summary for school year ${filters.school_year}`}
+                    >
+                        {summary.map(({ label, value, color }) => (
+                            <div
+                                key={label}
+                                className="bg-card px-5 py-4 sm:px-6"
                             >
-                                {value.toLocaleString()}
-                            </dd>
-                        </div>
-                    ))}
-                </dl>
+                                <dt className="text-xs font-medium text-muted-foreground">
+                                    {label}
+                                </dt>
+                                <dd
+                                    className={`mt-2 text-2xl font-semibold tracking-tight tabular-nums ${color}`}
+                                >
+                                    {value.toLocaleString()}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                )}
                 <section
                     className="panel"
                     aria-labelledby="student-directory-heading"
@@ -155,7 +217,9 @@ export default function Students({
                             id="student-directory-heading"
                             className="text-base font-semibold"
                         >
-                            Student directory
+                            {deletedView
+                                ? 'Deleted students'
+                                : 'Student directory'}
                         </h2>
                         <span className="inline-flex items-center gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
                             <CalendarDays
@@ -165,11 +229,51 @@ export default function Students({
                             School year {filters.school_year}
                         </span>
                     </div>
-                    {(errors.search || errors.school_year || errors.status) && (
+                    <nav
+                        aria-label="Student directory views"
+                        className="flex flex-wrap gap-2 border-t px-5 py-3 sm:px-6"
+                    >
+                        {(['active', 'deleted'] as const).map((records) => (
+                            <Button
+                                key={records}
+                                size="sm"
+                                variant={
+                                    (filters.records ?? 'active') === records
+                                        ? 'default'
+                                        : 'outline'
+                                }
+                                asChild
+                            >
+                                <Link
+                                    href={index({
+                                        query: { ...filters, records },
+                                    })}
+                                    aria-current={
+                                        (filters.records ?? 'active') ===
+                                        records
+                                            ? 'page'
+                                            : undefined
+                                    }
+                                >
+                                    {records === 'active'
+                                        ? 'Active students'
+                                        : 'Deleted students'}{' '}
+                                    (
+                                    {directory_counts[records].toLocaleString()}
+                                    )
+                                </Link>
+                            </Button>
+                        ))}
+                    </nav>
+                    {(errors.search ||
+                        errors.school_year ||
+                        errors.status ||
+                        errors.records) && (
                         <div className="grid gap-1 px-4 pt-4">
                             <InputError message={errors.search} />
                             <InputError message={errors.school_year} />
                             <InputError message={errors.status} />
+                            <InputError message={errors.records} />
                         </div>
                     )}
                     <SearchFilters
@@ -179,6 +283,11 @@ export default function Students({
                         placeholder="Name, student number, or program"
                         className="items-end border-t bg-muted/20 p-5 sm:px-6"
                     >
+                        <input
+                            type="hidden"
+                            name="records"
+                            value={filters.records ?? 'active'}
+                        />
                         <div className="grid flex-1 gap-2 sm:flex-none">
                             <Label htmlFor="records-school-year">
                                 School year
@@ -233,7 +342,7 @@ export default function Students({
                                                 scope="col"
                                                 className="text-right"
                                             >
-                                                Clearance review
+                                                Actions
                                             </th>
                                         </tr>
                                     </thead>
@@ -274,11 +383,13 @@ export default function Students({
                                                         : 'Not yet reviewed'}
                                                 </td>
                                                 <td className="text-right">
-                                                    <ReviewClearance
+                                                    <StudentActions
                                                         student={student}
                                                         schoolYear={
                                                             filters.school_year
                                                         }
+                                                        onEdit={edit}
+                                                        onDelete={setDeleting}
                                                     />
                                                 </td>
                                             </tr>
@@ -317,9 +428,11 @@ export default function Students({
                                                     }
                                                 />
                                             </div>
-                                            <ReviewClearance
+                                            <StudentActions
                                                 student={student}
                                                 schoolYear={filters.school_year}
+                                                onEdit={edit}
+                                                onDelete={setDeleting}
                                             />
                                         </div>
                                     </article>
@@ -329,17 +442,37 @@ export default function Students({
                     ) : (
                         <EmptyState
                             icon={Users}
-                            title="No students found"
-                            description="Adjust your search, school year, or clearance status, or add a student record to get started."
+                            title={
+                                deletedView
+                                    ? 'No deleted students found'
+                                    : 'No students found'
+                            }
+                            description={
+                                deletedView
+                                    ? 'Deleted student records appear here. Adjust your filters to find a record to restore.'
+                                    : 'Adjust your search, school year, or clearance status, or add a student record to get started.'
+                            }
                         />
                     )}
                     <Pagination data={students} />
                 </section>
             </div>
-            {adding && <StudentDialog onClose={() => setAdding(false)} />}
+            {adding && (
+                <StudentDialog
+                    key={editing?.id ?? 'new'}
+                    student={editing}
+                    onClose={() => setAdding(false)}
+                />
+            )}
+            {deleting && (
+                <StudentDeleteDialog
+                    student={deleting}
+                    onClose={() => setDeleting(null)}
+                />
+            )}
         </>
     );
 }
 Students.layout = {
-    breadcrumbs: [{ title: 'Student records', href: index() }],
+    breadcrumbs: [{ title: 'Student management', href: index() }],
 };

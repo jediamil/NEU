@@ -56,7 +56,7 @@ records.use('*', async (c, next) => {
     const student = await pool.query(
         `INSERT INTO public.students(neon_auth_id,student_number,name,email,program,year_level,created_at,updated_at)
          VALUES($1,$2,$3,$4,'Awaiting clinic verification',1,(now() AT TIME ZONE 'Asia/Manila'),(now() AT TIME ZONE 'Asia/Manila'))
-         ON CONFLICT(neon_auth_id) DO NOTHING RETURNING id`,
+         ON CONFLICT(neon_auth_id) DO NOTHING RETURNING id,deleted_at`,
         [
             user.id,
             'PENDING-' + user.id.replaceAll('-', '').slice(0, 20),
@@ -64,15 +64,21 @@ records.use('*', async (c, next) => {
             user.email,
         ],
     );
-    const id = (
+    const account =
         student.rows[0] ??
         (
             await pool.query(
-                'SELECT id FROM public.students WHERE neon_auth_id=$1',
+                'SELECT id,deleted_at FROM public.students WHERE neon_auth_id=$1',
                 [user.id],
             )
-        ).rows[0]
-    ).id as string;
+        ).rows[0];
+    if (!account || account.deleted_at != null) {
+        throw new HTTPException(403, {
+            message:
+                'Your student account is inactive. Please contact the clinic.',
+        });
+    }
+    const id = account.id as string;
     await pool.query(
         `INSERT INTO public.clearances(student_id,school_year,status,student_snapshot,created_at,updated_at)
          SELECT id,$2,'pending',NULL,(now() AT TIME ZONE 'Asia/Manila'),(now() AT TIME ZONE 'Asia/Manila')

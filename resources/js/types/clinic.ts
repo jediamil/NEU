@@ -39,6 +39,7 @@ export type Student = {
     id: number;
     student_number: string;
     name: string;
+    deleted_at?: string | null;
     avatar_url?: string | null;
     email?: string | null;
     phone?: string | null;

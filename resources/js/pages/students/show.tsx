@@ -1,10 +1,15 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ClearanceHistory } from '@/components/clearance-history';
 import { StudentDialog } from '@/components/student-dialog';
+import {
+    StudentDeleteDialog,
+    StudentRestoreButton,
+} from '@/components/student-management-actions';
 import { StudentPasswordResetDialog } from '@/components/student-password-reset-dialog';
 import { StudentRecordHeading } from '@/components/student-record-heading';
+import { Button } from '@/components/ui/button';
 import { index } from '@/routes/students';
 import type { ClearanceRecord, Student } from '@/types/clinic';
 
@@ -22,6 +27,7 @@ export default function StudentProfile({
     password_reset_available: boolean;
 }) {
     const [editing, setEditing] = useState(false);
+    const [deleting, setDeleting] = useState(false);
     const canResetPassword = mobile_account_linked && password_reset_available;
     const details = [
         { label: 'Program', value: student.program },
@@ -45,18 +51,49 @@ export default function StudentProfile({
                     className="flex w-fit items-center gap-2 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                 >
                     <ArrowLeft className="size-4" />
-                    Back to student records
+                    Back to student management
                 </Link>
+                {student.deleted_at && (
+                    <div
+                        role="status"
+                        className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 text-sm"
+                    >
+                        This student is deleted and mobile access is disabled.
+                        Restore the student to manage their profile and
+                        preserved medical records.
+                    </div>
+                )}
                 <section
                     className="panel @container"
                     aria-labelledby="student-profile-heading"
                 >
                     <StudentRecordHeading
                         student={student}
-                        onEdit={() => setEditing(true)}
+                        onEdit={
+                            student.deleted_at
+                                ? undefined
+                                : () => setEditing(true)
+                        }
                         actions={
-                            canResetPassword && (
-                                <StudentPasswordResetDialog student={student} />
+                            student.deleted_at ? (
+                                <StudentRestoreButton student={student} />
+                            ) : (
+                                <>
+                                    {canResetPassword && (
+                                        <StudentPasswordResetDialog
+                                            student={student}
+                                        />
+                                    )}
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="text-destructive hover:text-destructive"
+                                        onClick={() => setDeleting(true)}
+                                    >
+                                        <Trash2 className="size-4" />
+                                        Delete student
+                                    </Button>
+                                </>
                             )
                         }
                     />
@@ -82,23 +119,33 @@ export default function StudentProfile({
                             ))}
                         </dl>
                     </div>
-                    {mobile_account_linked && !password_reset_available && (
-                        <p className="border-t px-5 py-2.5 text-xs text-muted-foreground sm:px-6">
-                            Password reset is currently unavailable for this
-                            account.
-                        </p>
-                    )}
+                    {!student.deleted_at &&
+                        mobile_account_linked &&
+                        !password_reset_available && (
+                            <p className="border-t px-5 py-2.5 text-xs text-muted-foreground sm:px-6">
+                                Password reset is currently unavailable for this
+                                account.
+                            </p>
+                        )}
                 </section>
-                <ClearanceHistory
-                    studentId={student.id}
-                    activeSchoolYear={active_school_year}
-                    records={clearance_history}
-                />
+                {!student.deleted_at && (
+                    <ClearanceHistory
+                        studentId={student.id}
+                        activeSchoolYear={active_school_year}
+                        records={clearance_history}
+                    />
+                )}
             </div>
             {editing && (
                 <StudentDialog
                     student={student}
                     onClose={() => setEditing(false)}
+                />
+            )}
+            {deleting && (
+                <StudentDeleteDialog
+                    student={student}
+                    onClose={() => setDeleting(false)}
                 />
             )}
         </>
@@ -107,7 +154,7 @@ export default function StudentProfile({
 
 StudentProfile.layout = {
     breadcrumbs: [
-        { title: 'Student records', href: index() },
+        { title: 'Student management', href: index() },
         { title: 'Student profile' },
     ],
 };
