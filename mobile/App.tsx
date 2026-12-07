@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ClearanceComponent } from './src/clearance';
 import { AnnouncementImage } from './src/announcement-image';
+import { ProfilePhotoUpload, StudentAvatar } from './src/profile-photo';
 import { ClearanceForm, ClearanceItems } from './src/clearance-forms';
 import {
     ACTIVE_SCHOOL_YEAR,
@@ -1242,13 +1243,11 @@ function StudentApp() {
                             justifyContent: 'center',
                         }}
                     >
-                        <T size={13} weight="700" color={c.green}>
-                            {state?.profile.name
-                                .split(' ')
-                                .map((word) => word[0])
-                                .slice(0, 2)
-                                .join('')}
-                        </T>
+                        <StudentAvatar
+                            name={state?.profile.name ?? 'Student'}
+                            url={state?.profile.avatarUrl}
+                            size={43}
+                        />
                     </Pressable>
                 </View>
                 <Pressable
@@ -1731,31 +1730,21 @@ function StudentApp() {
                         paddingVertical: 25,
                     }}
                 >
-                    <View
-                        style={{
-                            width: 75,
-                            height: 75,
-                            borderRadius: 26,
-                            backgroundColor: c.greenSoft,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            marginBottom: 5,
-                        }}
-                    >
-                        <T size={24} color={c.green} weight="700">
-                            {state.profile.name
-                                .split(' ')
-                                .map((word) => word[0])
-                                .slice(0, 2)
-                                .join('')}
-                        </T>
-                    </View>
+                    <StudentAvatar
+                        name={state.profile.name}
+                        url={state.profile.avatarUrl}
+                    />
                     <T size={21} weight="700">
                         {state.profile.name}
                     </T>
                     <T size={12} color={c.muted}>
                         {state.profile.studentNumber}
                     </T>
+                    <ProfilePhotoUpload
+                        hasPhoto={!!state.profile.avatarUrl}
+                        disabled={prototype.busy}
+                        onUpload={prototype.uploadAvatar}
+                    />
                 </Card>
                 <Section title="Student Information" />
                 <Card>

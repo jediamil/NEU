@@ -90,7 +90,7 @@ class Appointment extends Model
             'service' => $services[0], 'services' => $services,
             'service_label' => implode(', ', array_map(fn (string $service) => $labels[$service] ?? $service, $services)),
             'status' => $this->status, 'notes' => $this->notes,
-            'student' => $this->student->only(['id', 'name', 'student_number', 'program', 'college', 'year_level']),
+            'student' => $this->student->only(['id', 'name', 'student_number', 'program', 'college', 'year_level', 'avatar_url']),
             'slot_id' => $this->appointment_slot_id,
             'period' => $this->slot->bookingPeriod(), 'legacy_time' => $this->slot->period === null,
             'starts_at' => $this->slot->starts_at->format('Y-m-d\TH:i:s'),

@@ -13,6 +13,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import InputError from '@/components/input-error';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -131,10 +132,12 @@ export function StatusBadge({ status }: { status: string }) {
 }
 export function StudentAvatar({
     name,
+    src,
     index = 0,
     className,
 }: {
     name: string;
+    src?: string | null;
     index?: number;
     className?: string;
 }) {
@@ -145,7 +148,7 @@ export function StudentAvatar({
         'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
     ];
     return (
-        <span
+        <Avatar
             aria-hidden="true"
             className={cn(
                 'flex size-9 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
@@ -153,12 +156,19 @@ export function StudentAvatar({
                 className,
             )}
         >
-            {name
-                .split(' ')
-                .map((part) => part[0])
-                .slice(0, 2)
-                .join('')}
-        </span>
+            <AvatarImage
+                src={src ?? undefined}
+                alt=""
+                className="object-cover object-center"
+            />
+            <AvatarFallback className="rounded-[inherit] bg-transparent">
+                {name
+                    .split(' ')
+                    .map((part) => part[0])
+                    .slice(0, 2)
+                    .join('')}
+            </AvatarFallback>
+        </Avatar>
     );
 }
 export function EmptyState({

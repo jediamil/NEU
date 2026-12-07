@@ -35,7 +35,9 @@ app.use(
 );
 const smallBodyLimit = bodyLimit({ maxSize: 8192 });
 app.use('*', (c, next) =>
-    c.req.method === 'POST' && c.req.path.startsWith('/api/v1/clearance/')
+    c.req.method === 'POST' &&
+    (c.req.path.startsWith('/api/v1/clearance/') ||
+        c.req.path === '/api/v1/profile/avatar')
         ? next()
         : smallBodyLimit(c, next),
 );

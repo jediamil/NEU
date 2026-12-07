@@ -124,6 +124,7 @@ export default function Clearances({
                                                 <div className="flex items-center gap-3">
                                                     <StudentAvatar
                                                         name={student.name}
+                                                        src={student.avatar_url}
                                                         index={i}
                                                     />
                                                     <div>

@@ -29,6 +29,7 @@ function StudentIdentity({
         <div className="flex min-w-0 items-center gap-3">
             <StudentAvatar
                 name={student.name}
+                src={student.avatar_url}
                 index={avatarIndex}
                 className="size-10 rounded-xl text-xs"
             />

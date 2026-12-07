@@ -118,6 +118,10 @@ export function AppointmentTable({
                                         <div className="flex items-center gap-3">
                                             <StudentAvatar
                                                 name={appointment.student.name}
+                                                src={
+                                                    appointment.student
+                                                        .avatar_url
+                                                }
                                                 index={indexInTable}
                                             />
                                             <div>

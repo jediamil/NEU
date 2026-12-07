@@ -82,7 +82,8 @@ class ManageAnnouncementImage
     private function client(): PendingRequest
     {
         return Http::baseUrl('https://api.cloudinary.com/v1_1/'.Config::string('services.cloudinary.cloud_name').'/image/')
-            ->acceptJson()->withoutRedirecting()->connectTimeout(5)->timeout(30);
+            ->acceptJson()->withoutRedirecting()->connectTimeout(5)->timeout(30)
+            ->withOptions(['verify' => Config::get('services.cloudinary.ca_bundle') ?: true]);
     }
 
     /**

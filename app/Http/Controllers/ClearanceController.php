@@ -28,7 +28,7 @@ class ClearanceController extends Controller
         }
 
         $year = $filters['school_year'];
-        $students = Student::query()->select(['id', 'student_number', 'name', 'program', 'year_level'])
+        $students = Student::query()->select(['id', 'student_number', 'name', 'program', 'year_level', 'avatar_url'])
             ->with(['clearances' => fn ($query) => $query->where('school_year', $year)->select(['id', 'student_id', 'school_year', 'status', 'reviewed_at'])])
             ->when($filters['search'] ?? null, fn ($query, $search) => $query->where(fn ($query) => $query->where('name', 'like', '%'.$search.'%')->orWhere('student_number', 'like', '%'.$search.'%')))
             ->when($filters['status'] ?? null, function ($query, $status) use ($year): void {

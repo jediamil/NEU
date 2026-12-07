@@ -3,6 +3,8 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { pool } from './db.ts';
+import { uploadStudentAvatar } from './avatars.ts';
+import { maxAvatarBytes } from '../src/avatar.ts';
 import {
     activeSchoolYear,
     clearanceComponent,
@@ -96,7 +98,7 @@ records.get('/state', async (c) => {
     ] = await Promise.all([
         pool.query(
             `SELECT name,student_number AS "studentNumber",age,program,college,year_level AS "yearLevel",
-             COALESCE(email,'') AS email,COALESCE(phone,'') AS phone,theme FROM public.students WHERE id=$1`,
+             COALESCE(email,'') AS email,COALESCE(phone,'') AS phone,avatar_url AS "avatarUrl",theme FROM public.students WHERE id=$1`,
             [id],
         ),
         pool.query(
@@ -401,6 +403,21 @@ const profileColumns = {
     phone: 'phone',
     theme: 'theme',
 } satisfies Record<keyof EditableProfile | 'theme', string>;
+
+records.post(
+    '/profile/avatar',
+    bodyLimit({
+        maxSize: 4 * Math.ceil(maxAvatarBytes / 3) + 1024,
+        onError: (c) =>
+            c.json({ error: 'Choose a JPEG or PNG image up to 2 MB.' }, 413),
+    }),
+    async (c) => {
+        const input = await body(c.req.raw);
+        return c.json(
+            await uploadStudentAvatar(c.get('studentId'), input.image),
+        );
+    },
+);
 
 records.patch('/profile', async (c) => {
     const { theme, ...input } = await body(c.req.raw);

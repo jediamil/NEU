@@ -9,7 +9,7 @@ export function StudentRecordHeading({
     onEdit,
     actions,
 }: {
-    student: Pick<Student, 'name' | 'student_number'>;
+    student: Pick<Student, 'name' | 'student_number' | 'avatar_url'>;
     onEdit: () => void;
     actions?: ReactNode;
 }) {
@@ -18,6 +18,7 @@ export function StudentRecordHeading({
             <div className="flex min-w-0 items-center gap-3">
                 <StudentAvatar
                     name={student.name}
+                    src={student.avatar_url}
                     className="size-11 rounded-xl bg-primary/10 text-sm text-primary"
                 />
                 <div className="min-w-0">

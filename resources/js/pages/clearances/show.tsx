@@ -772,6 +772,7 @@ export default function ClearanceRecordPage({
                     <div className="flex min-w-0 flex-[1_1_20rem] items-center gap-4">
                         <StudentAvatar
                             name={student.name}
+                            src={student.avatar_url}
                             className="size-12 shrink-0 rounded-xl text-base"
                         />
                         <div className="min-w-0">

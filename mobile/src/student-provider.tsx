@@ -282,6 +282,38 @@ function useStudentStore() {
         await reload();
     }
 
+    async function uploadAvatar(image: string): Promise<void> {
+        if (saving.current)
+            throw new Error('Wait for your current changes to finish.');
+        saving.current = true;
+        setBusy(true);
+        setError(null);
+        const captured = generation.current;
+        try {
+            const result = await api<{ avatarUrl: string }>(
+                '/api/v1/profile/avatar',
+                'POST',
+                { image },
+            );
+            if (captured !== generation.current) return;
+            setState((current) =>
+                current
+                    ? {
+                          ...current,
+                          profile: {
+                              ...current.profile,
+                              avatarUrl: result.avatarUrl,
+                          },
+                      }
+                    : current,
+            );
+            await reload();
+        } finally {
+            saving.current = false;
+            setBusy(false);
+        }
+    }
+
     async function save(next: PrototypeState): Promise<PrototypeState | false> {
         if (saving.current || !state) return false;
         saving.current = true;
@@ -361,6 +393,7 @@ function useStudentStore() {
         liveStatus,
         readClearance,
         submitClearance,
+        uploadAvatar,
         save,
         reload,
         signIn,

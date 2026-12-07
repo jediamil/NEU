@@ -30,6 +30,7 @@ export type VisitStatus =
 export type Tab = 'home' | 'visits' | 'records' | 'updates' | 'profile';
 export type Profile = {
     name: string;
+    avatarUrl?: string | null;
     studentNumber: string;
     age?: number | null;
     program: string;
@@ -38,7 +39,7 @@ export type Profile = {
     email: string;
     phone: string;
 };
-export type EditableProfile = Omit<Profile, 'studentNumber'>;
+export type EditableProfile = Omit<Profile, 'studentNumber' | 'avatarUrl'>;
 export type Visit = {
     id: string;
     reference: string;
